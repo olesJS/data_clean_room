@@ -7,6 +7,7 @@ import AccessRequestsPage from './pages/AccessRequestsPage'
 import AnonymizePage from './pages/AnonymizePage'
 import AuditPage from './pages/AuditPage'
 import CatalogPage from './pages/CatalogPage'
+import DatasetCardPage from './pages/DatasetCardPage'
 import DatasetsPage from './pages/DatasetsPage'
 import LoginPage from './pages/LoginPage'
 import NotFoundPage from './pages/NotFoundPage'
@@ -41,8 +42,9 @@ export default function App() {
             <Route path="/datasets/:id/quality" element={<QualityRulesPage />} />
             <Route path="/access" element={<AccessRequestsPage />} />
           </Route>
-          <Route element={<RequireRole allow={['DataConsumer', 'DataSteward']} />}>
+          <Route element={<RequireRole allow={['DataConsumer', 'DataSteward', 'DataProvider']} />}>
             <Route path="/catalog" element={<CatalogPage />} />
+            <Route path="/catalog/:id" element={<DatasetCardPage />} />
           </Route>
           <Route element={<RequireRole allow={['DataConsumer', 'DataProvider']} />}>
             <Route path="/requests" element={<RequestsPage />} />

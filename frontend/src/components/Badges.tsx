@@ -1,8 +1,17 @@
-import { EXCHANGE_STATUS_LABELS, STATUS_LABELS, type DataClass, type ExchangeRequestStatus, type VersionStatus } from '../api/types'
+import {
+  EXCHANGE_STATUS_LABELS,
+  LEGAL_BASIS_STATUS_LABELS,
+  STATUS_LABELS,
+  type DataClass,
+  type ExchangeRequestStatus,
+  type LegalBasisStatus,
+  type VersionStatus,
+} from '../api/types'
 import { IconShield } from './icons'
 
 /** Клас даних: пігулка з іконкою щита. Колір темнішає зі зростанням чутливості. */
-export function ClassBadge({ value }: { value: DataClass }) {
+export function ClassBadge({ value }: { value: DataClass | null | undefined }) {
+  if (!value) return null
   return (
     <span className={`badge badge--class badge--${value.toLowerCase()}`}>
       <IconShield size={12} />
@@ -47,6 +56,24 @@ export function ExchangeStatusBadge({ value }: { value: ExchangeRequestStatus | 
     <span className={`badge badge--status badge--${mod}`}>
       <span className="badge__dot" aria-hidden="true" />
       {EXCHANGE_STATUS_LABELS[value] ?? value}
+    </span>
+  )
+}
+
+const LEGAL_BASIS_STATUS_MOD: Record<string, string> = {
+  active: 'published',
+  revoked: 'expired',
+  expired: 'attention',
+  none: 'uploaded',
+}
+
+/** Статус правової підстави набору даних (UC-12). */
+export function LegalBasisStatusBadge({ value }: { value: LegalBasisStatus | 'none' }) {
+  const mod = LEGAL_BASIS_STATUS_MOD[value] ?? 'uploaded'
+  return (
+    <span className={`badge badge--status badge--${mod}`}>
+      <span className="badge__dot" aria-hidden="true" />
+      {LEGAL_BASIS_STATUS_LABELS[value] ?? value}
     </span>
   )
 }

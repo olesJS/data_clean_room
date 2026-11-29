@@ -7,6 +7,7 @@ import type {
   AnonymizedVersion,
   CatalogItem,
   DataClass,
+  DatasetCard,
   DatasetProfileResponse,
   DatasetVersion,
   ExchangeRequest,
@@ -719,44 +720,54 @@ export async function mockApplyAnonymization(
 export const mockCatalogData: CatalogItem[] = [
   {
     id: 101,
-    name: 'payroll_clean.csv',
+    name: 'payroll',
+    description: 'Виплати працівникам за 2026 р. для зовнішнього аудиту',
     data_class: 'Personal',
     row_count: 500,
-    quality_score: 96,
+    quality_score: 91.8,
     anonymization_methods: [
+      { column: 'full_name', method: 'mask' },
       { column: 'ipn', method: 'hmac' },
-      { column: 'birth_date', method: 'generalize' },
+      { column: 'iban', method: 'mask' },
     ],
     uploaded_by: 'provider@example.com',
-    created_at: '2026-11-20T12:00:00Z',
+    created_at: '2026-11-20T09:15:00Z',
+    published_at: '2026-11-20T10:02:11Z',
     retention_until: '2027-12-31',
-    column_count: 5,
+    legal_basis_status: 'active',
+    column_count: 6,
   },
   {
     id: 103,
     name: 'customers_clean.json',
+    description: 'Реєстр клієнтів із маскованими контактами для маркетингової аналітики',
     data_class: 'Confidential',
     row_count: 300,
-    quality_score: 94,
+    quality_score: 87.0,
     anonymization_methods: [
       { column: 'email', method: 'mask' },
       { column: 'phone', method: 'mask' },
     ],
     uploaded_by: 'provider@example.com',
     created_at: '2026-11-21T09:30:00Z',
+    published_at: '2026-11-21T11:00:00Z',
     retention_until: '2028-06-30',
+    legal_basis_status: 'active',
     column_count: 6,
   },
   {
     id: 105,
     name: 'store_catalog.csv',
-    data_class: 'Public',
+    description: 'Довідник товарів та цін інтернет-магазину',
+    data_class: 'Internal',
     row_count: 1200,
-    quality_score: 99,
+    quality_score: 99.0,
     anonymization_methods: [],
     uploaded_by: 'provider@example.com',
     created_at: '2026-11-21T15:00:00Z',
+    published_at: '2026-11-21T16:20:00Z',
     retention_until: '2029-01-01',
+    legal_basis_status: 'none',
     column_count: 8,
   },
 ]
@@ -840,9 +851,177 @@ export const mockRequestsStore: ExchangeRequest[] = [
   },
 ]
 
-export async function mockCatalog(): Promise<CatalogItem[]> {
+export const mockDatasetCardsStore: Record<number, DatasetCard> = {
+  101: {
+    id: 101,
+    name: 'payroll',
+    description: 'Виплати працівникам за 2026 р. для зовнішнього аудиту',
+    status: 'published',
+    data_class: 'Personal',
+    quality_score: 91.8,
+    row_count: 500,
+    file_type: 'csv',
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-20T09:15:00Z',
+    published_at: '2026-11-20T10:02:11Z',
+    retention_until: '2027-12-31',
+    expired_at: null,
+    columns: [
+      { name: 'employee_id', type: 'object', semantics: 'Табельний номер працівника', method: null },
+      { name: 'full_name', type: 'string', semantics: 'ПІБ працівника', method: 'mask' },
+      { name: 'ipn', type: 'string', semantics: 'Реєстраційний номер облікової картки платника податків', method: 'hmac' },
+      { name: 'iban', type: 'string', semantics: 'Міжнародний номер банківського рахунку', method: 'mask' },
+      { name: 'amount_uah', type: 'float64', semantics: 'Сума виплати, грн', method: null },
+      { name: 'payment_date', type: 'object', semantics: 'Дата здійснення платежу', method: null },
+    ],
+    legal_basis: [
+      {
+        id: '6f1c2e9a-0b7d-4c55-9a51-3f7f3a1d2b10',
+        type: 'contract',
+        purpose: 'reporting',
+        date: '2026-11-01',
+        valid_until: '2027-12-31',
+        status: 'active',
+        revoked_at: null,
+      },
+    ],
+    versions: [
+      { kind: 'raw', row_count: 500, created_at: '2026-11-20T09:15:00Z' },
+      {
+        kind: 'clean',
+        row_count: 484,
+        created_at: '2026-11-20T09:40:27Z',
+        methods: [
+          { column: 'full_name', method: 'mask' },
+          { column: 'ipn', method: 'hmac' },
+          { column: 'iban', method: 'mask' },
+        ],
+      },
+    ],
+    anonymization_methods: [
+      { column: 'full_name', method: 'mask' },
+      { column: 'ipn', method: 'hmac' },
+      { column: 'iban', method: 'mask' },
+    ],
+  },
+  103: {
+    id: 103,
+    name: 'customers_clean.json',
+    description: 'Реєстр клієнтів із маскованими контактами для маркетингової аналітики',
+    status: 'published',
+    data_class: 'Confidential',
+    quality_score: 87.0,
+    row_count: 300,
+    file_type: 'json',
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-21T09:30:00Z',
+    published_at: '2026-11-21T11:00:00Z',
+    retention_until: '2028-06-30',
+    expired_at: null,
+    columns: [
+      { name: 'customer_id', type: 'int64', semantics: 'Унікальний номер клієнта', method: null },
+      { name: 'full_name', type: 'string', semantics: 'ПІБ клієнта', method: 'mask' },
+      { name: 'email', type: 'string', semantics: 'Електронна пошта', method: 'mask' },
+      { name: 'phone', type: 'string', semantics: 'Контактний телефон', method: 'mask' },
+      { name: 'city', type: 'string', semantics: 'Місто проживання', method: null },
+      { name: 'registered_at', type: 'object', semantics: 'Дата реєстрації', method: null },
+    ],
+    legal_basis: [
+      {
+        id: 'lb-103-1',
+        type: 'consent',
+        purpose: 'analytics',
+        date: '2026-11-10',
+        valid_until: '2028-06-30',
+        status: 'active',
+        revoked_at: null,
+      },
+    ],
+    versions: [
+      { kind: 'raw', row_count: 320, created_at: '2026-11-21T09:30:00Z' },
+      {
+        kind: 'clean',
+        row_count: 300,
+        created_at: '2026-11-21T10:15:00Z',
+        methods: [
+          { column: 'email', method: 'mask' },
+          { column: 'phone', method: 'mask' },
+        ],
+      },
+    ],
+    anonymization_methods: [
+      { column: 'email', method: 'mask' },
+      { column: 'phone', method: 'mask' },
+    ],
+  },
+  105: {
+    id: 105,
+    name: 'store_catalog.csv',
+    description: 'Довідник товарів та цін інтернет-магазину',
+    status: 'published',
+    data_class: 'Internal',
+    quality_score: 99.0,
+    row_count: 1200,
+    file_type: 'csv',
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-21T15:00:00Z',
+    published_at: '2026-11-21T16:20:00Z',
+    retention_until: '2029-01-01',
+    expired_at: null,
+    columns: [
+      { name: 'sku', type: 'string', semantics: 'Артикул товару', method: null },
+      { name: 'item_name', type: 'string', semantics: 'Назва товару', method: null },
+      { name: 'category', type: 'string', semantics: 'Категорія товару', method: null },
+      { name: 'price_uah', type: 'float64', semantics: 'Ціна, грн', method: null },
+      { name: 'stock_quantity', type: 'int64', semantics: 'Залишок на складі', method: null },
+    ],
+    legal_basis: [],
+    versions: [
+      { kind: 'clean', row_count: 1200, created_at: '2026-11-21T15:00:00Z' },
+    ],
+    anonymization_methods: [],
+  },
+}
+
+export async function mockCatalog(params?: { q?: string; data_class?: string }): Promise<CatalogItem[]> {
   await delay(300)
-  return [...mockCatalogData]
+  let list = [...mockCatalogData]
+  if (params?.q?.trim()) {
+    const q = params.q.trim().toLowerCase()
+    list = list.filter(
+      (item) =>
+        item.name.toLowerCase().includes(q) ||
+        (item.description && item.description.toLowerCase().includes(q)) ||
+        item.uploaded_by.toLowerCase().includes(q),
+    )
+  }
+  if (params?.data_class && params.data_class !== 'all') {
+    list = list.filter((item) => item.data_class === params.data_class)
+  }
+  return list
+}
+
+export async function mockDatasetCard(datasetId: number | string): Promise<DatasetCard> {
+  await delay(300)
+  const numId = Number(datasetId)
+  const resolvedId = numId === 1 ? 101 : numId === 2 ? 103 : numId
+  const card = mockDatasetCardsStore[resolvedId]
+  if (!card) {
+    throw new ApiError('Dataset not found.', 404)
+  }
+  const role = storage.getRole()
+  if (card.status === 'expired' && role === 'DataConsumer') {
+    throw new ApiError('Dataset not found.', 404)
+  }
+  // UC-12 AC3: Consumer і Foreign отримують лише clean
+  const isOwner = role === 'DataProvider' && card.uploaded_by === (storage.getEmail() ?? 'provider@example.com')
+  const isSteward = role === 'DataSteward'
+  const versions = isOwner || isSteward ? card.versions : card.versions.filter((v) => v.kind === 'clean')
+
+  return {
+    ...card,
+    versions,
+  }
 }
 
 export async function mockExchangeRequests(): Promise<ExchangeRequest[]> {

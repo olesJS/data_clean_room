@@ -267,14 +267,78 @@ export interface AnonymizationAppliedMethod {
 export interface CatalogItem {
   id: number
   name: string
-  data_class: DataClass
+  description?: string | null
+  data_class: DataClass | null
   row_count: number
   quality_score: number | null
   anonymization_methods: AnonymizationAppliedMethod[]
   uploaded_by: string
   created_at: string | null
+  published_at?: string | null
   retention_until?: string | null
+  legal_basis_status?: LegalBasisStatus | 'none'
   column_count?: number
+}
+
+// ─── Sprint 4: Картка набору в каталозі (UC-12, SCRUM-76 / SCRUM-84) ───────────
+
+export type DatasetStatus = 'uploaded' | 'published' | 'expired'
+export type LegalBasisStatus = 'active' | 'revoked' | 'expired'
+
+export const LEGAL_BASIS_STATUS_LABELS: Record<LegalBasisStatus | 'none', string> = {
+  active: 'Чинна',
+  revoked: 'Відкликана',
+  expired: 'Прострочена',
+  none: 'Без підстави',
+}
+
+export interface DatasetCardColumn {
+  name: string
+  type: string
+  semantics: string | null
+  method: string | null
+}
+
+export interface DatasetCardLegalBasis {
+  id: string
+  type: LegalBasisType
+  purpose: LegalBasisPurpose
+  date: string
+  valid_until: string | null
+  status: LegalBasisStatus
+  revoked_at: string | null
+}
+
+export interface DatasetCardVersion {
+  kind: 'raw' | 'clean'
+  row_count: number
+  created_at: string
+  methods?: AnonymizationAppliedMethod[]
+}
+
+export interface DatasetCard {
+  id: number
+  name: string
+  description: string | null
+  status: DatasetStatus
+  data_class: DataClass | null
+  quality_score: number | null
+  row_count: number
+  file_type: 'csv' | 'json'
+  uploaded_by: string
+  created_at: string
+  published_at: string | null
+  retention_until: string | null
+  expired_at: string | null
+  columns: DatasetCardColumn[]
+  legal_basis: DatasetCardLegalBasis[]
+  versions: DatasetCardVersion[]
+  anonymization_methods: AnonymizationAppliedMethod[]
+}
+
+export interface DatasetMetadataUpdate {
+  description?: string | null
+  column_semantics?: Record<string, string> | null
 }
 
 export type ExchangeRequestStatus =

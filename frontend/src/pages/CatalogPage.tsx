@@ -8,7 +8,7 @@ import {
   type LegalBasisPurpose,
 } from '../api/types'
 import { useAuth } from '../auth/useAuth'
-import { ClassBadge } from '../components/Badges'
+import { ClassBadge, LegalBasisStatusBadge } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
 import {
@@ -48,14 +48,17 @@ export default function CatalogPage() {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchCatalog()
+      const data = await fetchCatalog({
+        q: search.trim() || undefined,
+        data_class: selectedClass !== 'all' ? selectedClass : undefined,
+      })
       setItems(data)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося завантажити каталог')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [search, selectedClass])
 
   useEffect(() => {
     loadCatalog()
@@ -67,7 +70,8 @@ export default function CatalogPage() {
         const q = search.toLowerCase()
         const matchesName = item.name.toLowerCase().includes(q)
         const matchesOwner = item.uploaded_by.toLowerCase().includes(q)
-        if (!matchesName && !matchesOwner) return false
+        const matchesDesc = (item.description ?? '').toLowerCase().includes(q)
+        if (!matchesName && !matchesOwner && !matchesDesc) return false
       }
       if (selectedClass !== 'all' && item.data_class !== selectedClass) {
         return false
@@ -184,12 +188,43 @@ export default function CatalogPage() {
           {filteredItems.map((item) => (
             <div key={item.id} className="card catalog-card">
               <div className="catalog-card__header">
-                <div>
-                  <h3 className="catalog-card__title">{item.name}</h3>
-                  <span className="caption">Власник: {item.uploaded_by}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <h3 className="catalog-card__title" style={{ wordBreak: 'break-word' }}>
+                    <Link
+                      to={`/catalog/${item.id}`}
+                      style={{ color: 'inherit', textDecoration: 'none' }}
+                      title="Відкрити картку набору"
+                    >
+                      {item.name}
+                    </Link>
+                  </h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+                    <span className="caption">Власник: {item.uploaded_by}</span>
+                    {item.legal_basis_status && item.legal_basis_status !== 'none' && (
+                      <LegalBasisStatusBadge value={item.legal_basis_status} />
+                    )}
+                  </div>
                 </div>
                 <ClassBadge value={item.data_class as DataClass} />
               </div>
+
+              {item.description && (
+                <p
+                  style={{
+                    margin: '0 0 var(--space-3)',
+                    fontSize: '13px',
+                    color: 'var(--color-neutral)',
+                    lineHeight: 1.45,
+                    display: '-webkit-box',
+                    WebkitLineClamp: 2,
+                    WebkitBoxOrient: 'vertical',
+                    overflow: 'hidden',
+                  }}
+                  title={item.description}
+                >
+                  {item.description}
+                </p>
+              )}
 
               <div className="catalog-card__meta">
                 <div className="catalog-meta-item">
@@ -215,6 +250,12 @@ export default function CatalogPage() {
                 </div>
               </div>
 
+              {item.retention_until && (
+                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: 'var(--space-3)' }}>
+                  Зберігається до: <strong>{new Date(item.retention_until).toLocaleDateString('uk-UA')}</strong>
+                </div>
+              )}
+
               {item.anonymization_methods && item.anonymization_methods.length > 0 && (
                 <div className="catalog-card__anonymization">
                   <span className="caption" style={{ display: 'block', marginBottom: 'var(--space-1)' }}>
@@ -230,20 +271,27 @@ export default function CatalogPage() {
                 </div>
               )}
 
-              <div className="catalog-card__footer">
+              <div className="catalog-card__footer" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+                <Link
+                  to={`/catalog/${item.id}`}
+                  className="btn btn--secondary btn--sm"
+                  style={{ flex: isConsumer ? 1 : 'none', width: isConsumer ? undefined : '100%', textAlign: 'center', justifyContent: 'center' }}
+                >
+                  Картка набору
+                </Link>
                 {isConsumer && (
                   <Button
                     variant="primary"
                     onClick={() => openRequestModal(item)}
-                    style={{ width: '100%' }}
+                    style={{ flex: 1, padding: '6px 12px', fontSize: '13px' }}
                   >
                     Запросити доступ
                   </Button>
                 )}
                 {isSteward && (
-                  <div className="steward-badge-note">
+                  <div className="steward-badge-note" style={{ flex: 1 }}>
                     <IconShield size={14} />
-                    <span>Перегляд метаданих Data Steward</span>
+                    <span>Data Steward</span>
                   </div>
                 )}
               </div>

@@ -6,6 +6,7 @@ import {
   mockCatalog,
   mockCreateExchangeRequest,
   mockCreateLegalBasis,
+  mockDatasetCard,
   mockDownloadExchangeFile,
   mockExchangeRequests,
   mockLegalBasis,
@@ -15,6 +16,7 @@ import {
 import type {
   CatalogItem,
   CreateExchangeRequestPayload,
+  DatasetCard,
   ExchangeRequest,
   LegalBasis,
   LegalBasisCreatePayload,
@@ -22,14 +24,28 @@ import type {
 } from './types'
 
 /**
- * Отримати список опублікованих наборів даних для Каталогу (UC-08).
- * Доступно для Data Consumer та Data Steward.
+ * Отримати список опублікованих наборів даних для Каталогу (UC-08, UC-12).
+ * Доступно для Data Consumer, Data Steward та Data Provider.
  */
-export async function fetchCatalog(): Promise<CatalogItem[]> {
+export async function fetchCatalog(params?: { q?: string; data_class?: string }): Promise<CatalogItem[]> {
   if (config.useMock) {
-    return mockCatalog()
+    return mockCatalog(params)
   }
-  return request<CatalogItem[]>(endpoints.catalog)
+  const query = new URLSearchParams()
+  if (params?.q?.trim()) query.set('q', params.q.trim())
+  if (params?.data_class && params.data_class !== 'all') query.set('data_class', params.data_class)
+  const qs = query.toString()
+  return request<CatalogItem[]>(qs ? `${endpoints.catalog}?${qs}` : endpoints.catalog)
+}
+
+/**
+ * Отримати детальну картку набору даних у каталозі (UC-12, SCRUM-76 / SCRUM-82).
+ */
+export async function fetchDatasetCard(id: number | string): Promise<DatasetCard> {
+  if (config.useMock) {
+    return mockDatasetCard(id)
+  }
+  return request<DatasetCard>(endpoints.catalogItem(id))
 }
 
 /**
