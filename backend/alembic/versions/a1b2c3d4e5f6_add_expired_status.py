@@ -1,7 +1,7 @@
 """add_expired_status
 
 Revision ID: a1b2c3d4e5f6
-Revises: 436c85ba9928
+Revises: 9c2f7a1b4d80
 Create Date: 2026-11-30 23:00:00.000000
 
 """
@@ -14,16 +14,13 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "a1b2c3d4e5f6"
-down_revision: Union[str, Sequence[str], None] = "436c85ba9928"
+down_revision: Union[str, Sequence[str], None] = "9c2f7a1b4d80"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# Also add retention_until column to datasets
-RETENTION_COLUMN = "retention_until"
-
 
 def upgrade() -> None:
-    """Add EXPIRED to exchange_request_status_enum and retention_until to datasets."""
+    """Add EXPIRED value to exchange_request_status_enum."""
     bind = op.get_bind()
 
     # PostgreSQL requires explicit ALTER TYPE to add enum values
@@ -35,13 +32,7 @@ def upgrade() -> None:
             )
         )
 
-    # Add retention_until column to datasets (nullable)
-    op.add_column(
-        "datasets",
-        sa.Column(RETENTION_COLUMN, sa.Date(), nullable=True),
-    )
-
 
 def downgrade() -> None:
-    """Remove retention_until column (enum value cannot be removed in PostgreSQL)."""
-    op.drop_column("datasets", RETENTION_COLUMN)
+    """Enum value cannot be removed in PostgreSQL."""
+    pass
