@@ -163,6 +163,191 @@ export interface QualityReport {
   can_publish: boolean
   has_blocking_violations: boolean
   action_counts: Record<QualityAction, number>
+  duplicated_rows_count?: number
   summary?: { duplicate_rows_count?: number }
   violations: QualityViolation[]
 }
+
+// ─── Sprint 3: Анонімізація «до/після» (UC-06, SCRUM-61) ───────────────────────
+
+export type AnonymizationMethodName = 'mask' | 'generalize' | 'hmac' | 'redact'
+
+export const ANONYMIZATION_METHOD_LABELS: Record<AnonymizationMethodName, string> = {
+  mask: 'Маскування (***)',
+  generalize: 'Узагальнення',
+  hmac: 'HMAC (псевдонімізація)',
+  redact: 'Видалення колонки',
+}
+
+export interface AnonymizationColumn {
+  column_name: string
+  pii_type: string
+  method: AnonymizationMethodName
+}
+
+export interface AnonymizationPreviewRow {
+  row_index: number
+  original: Record<string, string>
+  anonymized: Record<string, string>
+}
+
+export interface AnonymizationPreview {
+  dataset_id: number
+  dataset_name?: string
+  pii_columns_count: number
+  estimated_class?: DataClass
+  hmac_requires_legal_basis?: boolean
+  method_counts?: Record<string, number>
+  columns: AnonymizationColumn[]
+  sample_rows?: Record<string, string>[]
+  preview_pairs?: AnonymizationPreviewRow[]
+}
+
+export interface AnonymizedVersion {
+  dataset_id: number
+  version_id?: number
+  version_number?: number
+  kind: 'clean'
+  file_name?: string
+  row_count: number
+  sha256: string
+  data_class?: DataClass
+  status?: string
+  applied_columns?: string[] | Record<string, string>
+  created_at: string
+}
+
+// ─── Sprint 3: Правові підстави та Обмін даними (UC-07 – UC-10, UC-12) ─────────
+
+export type LegalBasisType = 'consent' | 'contract' | 'law'
+export type LegalBasisPurpose = 'analytics' | 'research' | 'reporting' | 'publication'
+
+export const LEGAL_BASIS_TYPE_LABELS: Record<LegalBasisType, string> = {
+  consent: 'Згода суб’єкта (consent)',
+  contract: 'Договір (contract)',
+  law: 'Закон / обов’язок (law)',
+}
+
+export const LEGAL_BASIS_PURPOSE_LABELS: Record<LegalBasisPurpose, string> = {
+  analytics: 'Аналітика (analytics)',
+  research: 'Наукові дослідження (research)',
+  reporting: 'Звітність (reporting)',
+  publication: 'Публікація (publication)',
+}
+
+export interface LegalBasis {
+  id: string
+  dataset_id: number
+  type: LegalBasisType
+  document_ref: string
+  date: string
+  purpose: LegalBasisPurpose
+  valid_until: string | null
+  entered_by: number
+  created_at: string
+  revoked_at: string | null
+  revoked_by: number | null
+  revoked_reason: string | null
+  is_active: boolean
+}
+
+export interface LegalBasisCreatePayload {
+  type: LegalBasisType
+  document_ref: string
+  date: string
+  purpose: LegalBasisPurpose
+  valid_until?: string | null
+}
+
+export interface AnonymizationAppliedMethod {
+  column: string
+  method: string
+}
+
+export interface CatalogItem {
+  id: number
+  name: string
+  data_class: DataClass
+  row_count: number
+  quality_score: number | null
+  anonymization_methods: AnonymizationAppliedMethod[]
+  uploaded_by: string
+  created_at: string | null
+  retention_until?: string | null
+  column_count?: number
+}
+
+export type ExchangeRequestStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'downloaded'
+  | 'Requested'
+  | 'Approved'
+  | 'Rejected'
+  | 'Downloaded'
+
+export const EXCHANGE_STATUS_LABELS: Record<string, string> = {
+  pending: 'Очікує рішення',
+  approved: 'Схвалено',
+  rejected: 'Відхилено',
+  downloaded: 'Завантажено',
+  Requested: 'Очікує рішення',
+  Approved: 'Схвалено',
+  Rejected: 'Відхилено',
+  Downloaded: 'Завантажено',
+}
+
+export interface ExchangeRequest {
+  id: number
+  dataset_id: number
+  dataset_name?: string | null
+  dataset_class?: DataClass | null
+  consumer_id?: number
+  consumer_email?: string | null
+  purpose: string
+  status: ExchangeRequestStatus | string
+  review_comment?: string | null
+  created_at?: string | null
+  reviewed_at?: string | null
+  access_until?: string | null
+}
+
+export interface CreateExchangeRequestPayload {
+  dataset_id: number
+  purpose: string
+}
+
+export interface ReviewExchangeRequestPayload {
+  comment?: string | null
+}
+
+// ─── Sprint 3: Публікація та ворота безпеки (UC-07, SCRUM-62) ──────────────────
+
+export interface PublicationReason {
+  code: string
+  short_code: string
+  message: string
+  columns?: string[]
+  legal_basis_reason?: string
+}
+
+export interface PublicationCheck {
+  allowed: boolean
+  reasons: PublicationReason[]
+  new_class: DataClass
+  hmac_columns: string[]
+  missing_columns: string[]
+  clean_version_id: number | null
+}
+
+export interface PublishResult {
+  dataset_id: number
+  status: string
+  data_class: DataClass
+  published_at: string
+  published_by: string
+  retention_until: string
+  gate: PublicationCheck
+}
+

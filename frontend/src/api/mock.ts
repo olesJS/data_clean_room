@@ -1,7 +1,17 @@
 import { ApiError } from './client'
 import type {
+  AnonymizationColumn,
+  AnonymizationMethodName,
+  AnonymizationPreview,
+  AnonymizationPreviewRow,
+  AnonymizedVersion,
+  CatalogItem,
+  DataClass,
   DatasetProfileResponse,
   DatasetVersion,
+  ExchangeRequest,
+  LegalBasis,
+  LegalBasisCreatePayload,
   LoginResponse,
   PiiFinding,
   PiiScanResponse,
@@ -10,6 +20,9 @@ import type {
   QualityReport,
   QualityRule,
   QualityViolation,
+  PublicationCheck,
+  PublicationReason,
+  PublishResult,
   Role,
   UploadResult,
   User,
@@ -553,3 +566,559 @@ export async function mockQualityReport(datasetId?: number | string): Promise<Qu
   if (scenario === 'empty') return emptyReport
   return payrollReport
 }
+
+// ─── Sprint 3: Mock анонімізації «до/після» (UC-06, SCRUM-61) ─────────────────
+
+const sampleCustomerRows: Array<Record<string, string>> = [
+  { id: '1', full_name: 'Олександр Коваленко', email: 'o.kovalenko@example.com', phone: '+380501234567', birth_date: '1988-04-12', ipn: '2847101234' },
+  { id: '2', full_name: 'Марія Мельник', email: 'm.melnyk@example.com', phone: '+380672345678', birth_date: '1992-09-23', ipn: '3386902345' },
+  { id: '3', full_name: 'Андрій Шевченко', email: 'a.shevchenko@example.com', phone: '+380933456789', birth_date: '1985-11-05', ipn: '3135503456' },
+  { id: '4', full_name: 'Олена Бойко', email: 'o.boyko@example.com', phone: '+380504567890', birth_date: '1995-02-18', ipn: '3474904567' },
+  { id: '5', full_name: 'Дмитро Кравченко', email: 'd.kravchenko@example.com', phone: '+380685678901', birth_date: '1980-07-30', ipn: '2943205678' },
+  { id: '6', full_name: 'Тетяна Бондаренко', email: 't.bondarenko@example.com', phone: '+380736789012', birth_date: '1991-12-14', ipn: '3358606789' },
+  { id: '7', full_name: 'Сергій Ткаченко', email: 's.tkachenko@example.com', phone: '+380957890123', birth_date: '1987-03-22', ipn: '3185907890' },
+  { id: '8', full_name: 'Юлія Мороз', email: 'y.moroz@example.com', phone: '+380668901234', birth_date: '1994-08-09', ipn: '3455408901' },
+  { id: '9', full_name: 'Володимир Лисенко', email: 'v.lysenko@example.com', phone: '+380979012345', birth_date: '1983-06-17', ipn: '3048409012' },
+  { id: '10', full_name: 'Наталія Руденко', email: 'n.rudenko@example.com', phone: '+380500123456', birth_date: '1990-10-01', ipn: '3314600123' },
+]
+
+const samplePayrollRows: Array<Record<string, string>> = [
+  { id: '1', full_name: 'Іван Петренко', birth_date: '1985-05-14', ipn: '3118101234', salary: '45000' },
+  { id: '2', full_name: 'Ольга Сидоренко', birth_date: '1990-11-20', ipn: '3320202345', salary: '52000' },
+  { id: '3', full_name: 'Василь Козак', birth_date: '1979-03-08', ipn: '2892103456', salary: '61000' },
+  { id: '4', full_name: 'Анна Гончар', birth_date: '1993-07-25', ipn: '3417404567', salary: '48000' },
+  { id: '5', full_name: 'Михайло Павленко', birth_date: '1982-12-11', ipn: '3029605678', salary: '55000' },
+  { id: '6', full_name: 'Катерина Савченко', birth_date: '1996-01-19', ipn: '3508206789', salary: '42000' },
+  { id: '7', full_name: 'Роман Клименко', birth_date: '1988-09-04', ipn: '3238907890', salary: '59000' },
+  { id: '8', full_name: 'Світлана Дорошенко', birth_date: '1991-04-16', ipn: '3334308901', salary: '47000' },
+  { id: '9', full_name: 'Ярослав Кузьменко', birth_date: '1984-10-28', ipn: '3098209012', salary: '64000' },
+  { id: '10', full_name: 'Дарина Марченко', birth_date: '1997-08-03', ipn: '3564500123', salary: '41000' },
+]
+
+function pseudoHmac(val: string): string {
+  let hash = 0
+  for (let i = 0; i < val.length; i++) {
+    hash = (hash << 5) - hash + val.charCodeAt(i)
+    hash |= 0
+  }
+  const hex = Math.abs(hash).toString(16).padStart(8, '0')
+  return `${hex}e49b81f2...`
+}
+
+export function transformValue(value: string | undefined, method: AnonymizationMethodName, piiType?: string): string {
+  if (value === undefined || value === null || value === '') return ''
+  switch (method) {
+    case 'mask':
+      return '***'
+    case 'generalize': {
+      if (piiType === 'birth_date' || /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return value.slice(0, 4)
+      }
+      if (/^\d+$/.test(value)) {
+        const num = parseInt(value, 10)
+        const bucket = Math.floor(num / 10) * 10
+        return `${bucket}-${bucket + 9}`
+      }
+      return `${value.slice(0, 1)}***`
+    }
+    case 'hmac':
+      return pseudoHmac(value)
+    case 'redact':
+      return '[ВИДАЛЕНО]'
+    default:
+      return value
+  }
+}
+
+export async function mockPreviewAnonymization(
+  datasetId: number | string,
+  methods: Record<string, AnonymizationMethodName>,
+): Promise<AnonymizationPreview> {
+  await delay(450)
+  const numId = Number(datasetId)
+  const isCustomer = numId === 103 || numId === 2
+  const findingsList = piiFindings[isCustomer ? 103 : 101] ?? []
+  const baseRows = isCustomer ? sampleCustomerRows : samplePayrollRows
+
+  const columns: AnonymizationColumn[] = findingsList.map((f) => ({
+    column_name: f.column_name,
+    pii_type: f.pii_type ?? 'person_name',
+    method: methods[f.column_name] ?? 'mask',
+  }))
+
+  const methodCounts: Record<string, number> = { mask: 0, generalize: 0, hmac: 0, redact: 0 }
+  for (const c of columns) {
+    methodCounts[c.method] = (methodCounts[c.method] ?? 0) + 1
+  }
+
+  let estimatedClass: DataClass = 'Internal'
+  if (columns.length > 0) {
+    const hasHmac = columns.some((c) => c.method === 'hmac')
+    estimatedClass = hasHmac ? 'Personal' : 'Confidential'
+  }
+
+  const piiTypeMap = new Map(findingsList.map((f) => [f.column_name, f.pii_type ?? '']))
+
+  const previewPairs: AnonymizationPreviewRow[] = baseRows.map((row, idx) => {
+    const orig: Record<string, string> = {}
+    const anon: Record<string, string> = {}
+
+    for (const [key, val] of Object.entries(row)) {
+      orig[key] = val
+      const method = methods[key]
+      if (method) {
+        anon[key] = transformValue(val, method, piiTypeMap.get(key))
+      } else {
+        anon[key] = val
+      }
+    }
+
+    return {
+      row_index: idx + 1,
+      original: orig,
+      anonymized: anon,
+    }
+  })
+
+  return {
+    dataset_id: Number(datasetId),
+    dataset_name: isCustomer ? 'customers.json' : 'payroll.csv',
+    pii_columns_count: columns.length,
+    estimated_class: estimatedClass,
+    hmac_requires_legal_basis: columns.some((c) => c.method === 'hmac'),
+    method_counts: methodCounts,
+    columns,
+    preview_pairs: previewPairs,
+  }
+}
+
+export async function mockApplyAnonymization(
+  datasetId: number | string,
+  methods: Record<string, AnonymizationMethodName>,
+): Promise<AnonymizedVersion> {
+  await delay(600)
+  const numId = Number(datasetId)
+  const isCustomer = numId === 103 || numId === 2
+  const hasHmac = Object.values(methods).includes('hmac')
+
+  return {
+    dataset_id: Number(datasetId),
+    version_id: 2,
+    version_number: 2,
+    kind: 'clean',
+    file_name: isCustomer ? 'customers_clean.json' : 'payroll_clean.csv',
+    row_count: isCustomer ? 300 : 500,
+    sha256: '4f83b28b7a32c256a847e096f26487968565c404cf755d57b1ac656f4d0d0246',
+    data_class: hasHmac ? 'Personal' : 'Confidential',
+    created_at: new Date().toISOString(),
+  }
+}
+
+// ─── Sprint 3: Mock каталогу, запитів на обмін та правових підстав (UC-08 – UC-12) ─
+
+export const mockCatalogData: CatalogItem[] = [
+  {
+    id: 101,
+    name: 'payroll_clean.csv',
+    data_class: 'Personal',
+    row_count: 500,
+    quality_score: 96,
+    anonymization_methods: [
+      { column: 'ipn', method: 'hmac' },
+      { column: 'birth_date', method: 'generalize' },
+    ],
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-20T12:00:00Z',
+    retention_until: '2027-12-31',
+    column_count: 5,
+  },
+  {
+    id: 103,
+    name: 'customers_clean.json',
+    data_class: 'Confidential',
+    row_count: 300,
+    quality_score: 94,
+    anonymization_methods: [
+      { column: 'email', method: 'mask' },
+      { column: 'phone', method: 'mask' },
+    ],
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-21T09:30:00Z',
+    retention_until: '2028-06-30',
+    column_count: 6,
+  },
+  {
+    id: 105,
+    name: 'store_catalog.csv',
+    data_class: 'Public',
+    row_count: 1200,
+    quality_score: 99,
+    anonymization_methods: [],
+    uploaded_by: 'provider@example.com',
+    created_at: '2026-11-21T15:00:00Z',
+    retention_until: '2029-01-01',
+    column_count: 8,
+  },
+]
+
+export const mockLegalBasesStore: Record<number, LegalBasis[]> = {
+  101: [
+    {
+      id: 'lb-101-1',
+      dataset_id: 101,
+      type: 'consent',
+      document_ref: 'Згода суб’єктів персональних даних №101/2026',
+      date: '2026-11-01',
+      purpose: 'analytics',
+      valid_until: '2027-12-31',
+      entered_by: 1,
+      created_at: '2026-11-01T10:00:00Z',
+      revoked_at: null,
+      revoked_by: null,
+      revoked_reason: null,
+      is_active: true,
+    },
+  ],
+  103: [
+    {
+      id: 'lb-103-1',
+      dataset_id: 103,
+      type: 'contract',
+      document_ref: 'Договір приєднання на обробку №К-45',
+      date: '2026-10-15',
+      purpose: 'research',
+      valid_until: '2028-06-30',
+      entered_by: 1,
+      created_at: '2026-10-15T12:00:00Z',
+      revoked_at: null,
+      revoked_by: null,
+      revoked_reason: null,
+      is_active: true,
+    },
+  ],
+}
+
+export const mockRequestsStore: ExchangeRequest[] = [
+  {
+    id: 1,
+    dataset_id: 101,
+    dataset_name: 'payroll_clean.csv',
+    dataset_class: 'Personal',
+    consumer_id: 2,
+    consumer_email: 'consumer@example.com',
+    purpose: 'analytics',
+    status: 'approved',
+    review_comment: 'Погоджено для квартального фінансового аналізу',
+    created_at: '2026-11-21T10:00:00Z',
+    reviewed_at: '2026-11-21T11:00:00Z',
+  },
+  {
+    id: 2,
+    dataset_id: 103,
+    dataset_name: 'customers_clean.json',
+    dataset_class: 'Confidential',
+    consumer_id: 2,
+    consumer_email: 'consumer@example.com',
+    purpose: 'research',
+    status: 'pending',
+    review_comment: null,
+    created_at: '2026-11-21T14:30:00Z',
+    reviewed_at: null,
+  },
+  {
+    id: 3,
+    dataset_id: 101,
+    dataset_name: 'payroll_clean.csv',
+    dataset_class: 'Personal',
+    consumer_id: 3,
+    consumer_email: 'analyst@example.com',
+    purpose: 'publication',
+    status: 'rejected',
+    review_comment: 'Відхилено: публікація персональних даних заборонена',
+    created_at: '2026-11-20T08:00:00Z',
+    reviewed_at: '2026-11-20T09:15:00Z',
+  },
+]
+
+export async function mockCatalog(): Promise<CatalogItem[]> {
+  await delay(300)
+  return [...mockCatalogData]
+}
+
+export async function mockExchangeRequests(): Promise<ExchangeRequest[]> {
+  await delay(350)
+  const role = storage.getRole()
+  const email = storage.getEmail()
+
+  if (role === 'DataConsumer') {
+    return mockRequestsStore.filter(
+      (r) => r.consumer_email === (email ?? 'consumer@example.com'),
+    )
+  }
+  return [...mockRequestsStore]
+}
+
+export async function mockCreateExchangeRequest(
+  datasetId: number,
+  purpose: string,
+): Promise<ExchangeRequest> {
+  await delay(400)
+  const email = storage.getEmail() ?? 'consumer@example.com'
+  const catalogItem = mockCatalogData.find((d) => d.id === datasetId)
+
+  // Перевірка на дублювання активного запиту
+  const exists = mockRequestsStore.find(
+    (r) =>
+      r.dataset_id === datasetId &&
+      r.consumer_email === email &&
+      (r.status === 'pending' || r.status === 'Requested'),
+  )
+  if (exists) {
+    throw new ApiError('Активний запит на цей набір уже існує', 409)
+  }
+
+  const newReq: ExchangeRequest = {
+    id: mockRequestsStore.length + 1,
+    dataset_id: datasetId,
+    dataset_name: catalogItem?.name ?? `dataset-${datasetId}`,
+    dataset_class: catalogItem?.data_class ?? 'Internal',
+    consumer_id: 2,
+    consumer_email: email,
+    purpose,
+    status: 'pending',
+    review_comment: null,
+    created_at: new Date().toISOString(),
+    reviewed_at: null,
+  }
+
+  mockRequestsStore.unshift(newReq)
+  return newReq
+}
+
+export async function mockApproveExchangeRequest(
+  id: number,
+  comment?: string,
+): Promise<ExchangeRequest> {
+  await delay(400)
+  const req = mockRequestsStore.find((r) => r.id === id)
+  if (!req) {
+    throw new ApiError('Запит не знайдено', 404)
+  }
+
+  // Перевірка чинності правової підстави
+  const bases = mockLegalBasesStore[req.dataset_id] ?? []
+  const hasActiveBasis = bases.some(
+    (b) =>
+      b.is_active &&
+      !b.revoked_at &&
+      (b.purpose.toLowerCase() === req.purpose.toLowerCase() ||
+        req.purpose.toLowerCase().includes(b.purpose.toLowerCase())),
+  )
+
+  const isRevoked = bases.some((b) => b.revoked_at !== null)
+
+  if (!hasActiveBasis) {
+    const reason = isRevoked
+      ? 'revoked'
+      : bases.length === 0
+        ? 'no_legal_basis'
+        : 'purpose_mismatch'
+    throw new ApiError(`Cannot approve request: legal basis invalid (${reason})`, 409)
+  }
+
+  req.status = 'approved'
+  req.review_comment = comment ?? 'Схвалено'
+  req.reviewed_at = new Date().toISOString()
+  return { ...req }
+}
+
+export async function mockRejectExchangeRequest(
+  id: number,
+  comment?: string,
+): Promise<ExchangeRequest> {
+  await delay(400)
+  const req = mockRequestsStore.find((r) => r.id === id)
+  if (!req) {
+    throw new ApiError('Запит не знайдено', 404)
+  }
+
+  req.status = 'rejected'
+  req.review_comment = comment ?? 'Відхилено'
+  req.reviewed_at = new Date().toISOString()
+  return { ...req }
+}
+
+export async function mockDownloadExchangeFile(
+  id: number,
+  fallbackName = 'clean_dataset.csv',
+): Promise<void> {
+  await delay(500)
+  const req = mockRequestsStore.find((r) => r.id === id)
+  if (!req) {
+    throw new ApiError('Запит не знайдено', 404)
+  }
+
+  if (req.status !== 'approved' && req.status !== 'Approved' && req.status !== 'downloaded') {
+    throw new ApiError(`Завантаження неможливе для статусу ${req.status}`, 403)
+  }
+
+  // Перевірка чи не відкликана підстава
+  const bases = mockLegalBasesStore[req.dataset_id] ?? []
+  const isRevoked = bases.some((b) => b.revoked_at !== null)
+  if (isRevoked) {
+    throw new ApiError('Згоду або правову підставу відкликано — завантаження неможливе.', 403)
+  }
+
+  req.status = 'downloaded'
+
+  // Створення зразка файлу у браузері
+  const content = `id,name,value\n1,Sample_Clean_1,***\n2,Sample_Clean_2,***\n`
+  const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = fallbackName
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
+export async function mockLegalBasis(datasetId: number | string): Promise<LegalBasis[]> {
+  await delay(300)
+  const numId = Number(datasetId)
+  if (!mockLegalBasesStore[numId]) {
+    mockLegalBasesStore[numId] = [
+      {
+        id: `lb-${numId}-1`,
+        dataset_id: numId,
+        type: 'consent',
+        document_ref: `Згода на обробку персональних даних для набору #${numId}`,
+        date: new Date().toISOString().slice(0, 10),
+        purpose: 'analytics',
+        valid_until: '2027-12-31',
+        entered_by: 1,
+        created_at: new Date().toISOString(),
+        revoked_at: null,
+        revoked_by: null,
+        revoked_reason: null,
+        is_active: true,
+      },
+    ]
+  }
+  return [...mockLegalBasesStore[numId]]
+}
+
+export async function mockCreateLegalBasis(
+  datasetId: number | string,
+  payload: LegalBasisCreatePayload,
+): Promise<LegalBasis> {
+  await delay(400)
+  const numId = Number(datasetId)
+  const entry: LegalBasis = {
+    id: `lb-${numId}-${Date.now()}`,
+    dataset_id: numId,
+    type: payload.type,
+    document_ref: payload.document_ref,
+    date: payload.date,
+    purpose: payload.purpose,
+    valid_until: payload.valid_until ?? null,
+    entered_by: 1,
+    created_at: new Date().toISOString(),
+    revoked_at: null,
+    revoked_by: null,
+    revoked_reason: null,
+    is_active: true,
+  }
+  if (!mockLegalBasesStore[numId]) mockLegalBasesStore[numId] = []
+  mockLegalBasesStore[numId].unshift(entry)
+  return entry
+}
+
+export async function mockRevokeLegalBasis(
+  id: string,
+  reason: string,
+): Promise<LegalBasis> {
+  await delay(400)
+  for (const list of Object.values(mockLegalBasesStore)) {
+    const found = list.find((item) => item.id === id)
+    if (found) {
+      found.revoked_at = new Date().toISOString()
+      found.revoked_by = 1
+      found.revoked_reason = reason
+      found.is_active = false
+      return { ...found }
+    }
+  }
+  throw new ApiError('Правову підставу не знайдено', 404)
+}
+
+// ─── Sprint 3: Mock публікації та воріт безпеки (UC-07, SCRUM-62) ──────────────
+
+export async function mockCheckPublication(
+  datasetId: number | string,
+  retentionUntil?: string,
+): Promise<PublicationCheck> {
+  await delay(350)
+  const numId = Number(datasetId)
+  const reasons: PublicationReason[] = []
+
+  // Перевірка терміну зберігання
+  const todayStr = new Date().toISOString().slice(0, 10)
+  if (!retentionUntil || retentionUntil < todayStr) {
+    reasons.push({
+      code: 'retention_required',
+      short_code: 'retention_req',
+      message: 'Термін зберігання обов’язковий і має бути не раніше поточної дати.',
+    })
+  }
+
+  // Перевірка активних підстав для HMAC
+  const bases = mockLegalBasesStore[numId] ?? []
+  const hasActiveBasis = bases.some((b) => b.is_active && !b.revoked_at)
+  const isHmacDataset = numId === 101 || numId === 103 || numId === 1
+
+  if (isHmacDataset && !hasActiveBasis) {
+    reasons.push({
+      code: 'hmac_without_legal_basis',
+      short_code: 'hmac_no_basis',
+      message: 'Для колонок із HMAC (псевдонімізація) потрібна чинна правова підстава.',
+      columns: ['ipn'],
+      legal_basis_reason: 'Жодної активної згоди або договору для мети обробки не знайдено',
+    })
+  }
+
+  return {
+    allowed: reasons.length === 0,
+    reasons,
+    new_class: isHmacDataset ? 'Personal' : 'Confidential',
+    hmac_columns: isHmacDataset ? ['ipn'] : [],
+    missing_columns: [],
+    clean_version_id: 2,
+  }
+}
+
+export async function mockPublishDataset(
+  datasetId: number | string,
+  retentionUntil: string,
+): Promise<PublishResult> {
+  await delay(600)
+  const gate = await mockCheckPublication(datasetId, retentionUntil)
+  if (!gate.allowed) {
+    throw new ApiError('Publication gate failed: умови публікації не виконано', 422)
+  }
+
+  const numId = Number(datasetId)
+  const isHmacDataset = numId === 101 || numId === 103 || numId === 1
+
+  return {
+    dataset_id: numId,
+    status: 'published',
+    data_class: isHmacDataset ? 'Personal' : 'Confidential',
+    published_at: new Date().toISOString(),
+    published_by: storage.getEmail() ?? 'provider@example.com',
+    retention_until: retentionUntil,
+    gate,
+  }
+}
+

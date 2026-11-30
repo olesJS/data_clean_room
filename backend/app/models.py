@@ -62,9 +62,11 @@ class Dataset(Base):
     profile_json = Column(JSON, nullable=True)
     pii_json = Column(JSON, nullable=True)
     status = Column(String(50), default="uploaded", nullable=False)
-    # UC-13: date after which the dataset should be automatically deleted
+    # Sprint 3 publication & UC-13 retention fields
     # Valid statuses: "uploaded", "published", "expired"
     retention_until = Column(Date, nullable=True)
+    published_at = Column(DateTime, nullable=True)
+    published_by = Column(String(255), nullable=True)
 
 
 class LegalBasisType(str, enum.Enum):
