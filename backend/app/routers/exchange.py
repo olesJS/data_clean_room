@@ -232,6 +232,19 @@ def approve_exchange_request(
             detail=f"Request {request_id} not found",
         )
 
+    if req.dataset.status == "expired":
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}",
+            result="FAILURE",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot approve request: dataset has expired",
+        )
+
     if req.status != ExchangeRequestStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -305,6 +318,19 @@ def reject_exchange_request(
             detail=f"Request {request_id} not found",
         )
 
+    if req.dataset.status == "expired":
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}",
+            result="FAILURE",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot approve request: dataset has expired",
+        )
+
     if req.status != ExchangeRequestStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -356,6 +382,19 @@ def download_clean_dataset(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Request {request_id} not found",
+        )
+
+    if req.dataset and req.dataset.status == "expired":
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}",
+            result="FORBIDDEN",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cannot download: dataset has expired",
         )
 
     if req.status != ExchangeRequestStatus.APPROVED:

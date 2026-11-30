@@ -62,6 +62,9 @@ class Dataset(Base):
     profile_json = Column(JSON, nullable=True)
     pii_json = Column(JSON, nullable=True)
     status = Column(String(50), default="uploaded", nullable=False)
+    # UC-13: date after which the dataset should be automatically deleted
+    # Valid statuses: "uploaded", "published", "expired"
+    retention_until = Column(Date, nullable=True)
 
 
 class LegalBasisType(str, enum.Enum):
@@ -222,6 +225,7 @@ class ExchangeRequestStatus(str, enum.Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     DOWNLOADED = "downloaded"
+    EXPIRED = "expired"
 
 
 class ExchangeRequest(Base):

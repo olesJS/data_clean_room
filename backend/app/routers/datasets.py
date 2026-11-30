@@ -607,3 +607,43 @@ def update_pii_column(
     )
 
     return finding
+
+
+@router.post("/datasets/{dataset_id}/expire")
+@router.post("/api/datasets/{dataset_id}/expire")
+def manually_expire_dataset(
+    dataset_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """AC1 (UC-13): DataSteward manually triggers early dataset expiration."""
+    from app.services.retention_service import expire_dataset
+
+    if current_user.role != "DataSteward":
+        log_event(
+            actor=current_user.email,
+            action="ACCESS_DENIED",
+            object=f"dataset:{dataset_id}:expire",
+            result="FORBIDDEN",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only DataSteward can manually expire datasets",
+        )
+
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+    if not dataset:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Dataset {dataset_id} not found",
+        )
+
+    result = expire_dataset(dataset, db, actor=current_user.email)
+    if not result["success"]:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=result["detail"],
+        )
+
+    return {"id": dataset.id, "status": dataset.status, "detail": result["detail"]}

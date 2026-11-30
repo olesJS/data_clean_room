@@ -15,6 +15,7 @@ from app.routers import (
     publication,
     quality,
 )
+from app.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
@@ -23,7 +24,9 @@ async def lifespan(app: FastAPI):
         init_db()
     except Exception as exc:
         print(f"[STARTUP WARNING] Could not initialize database: {exc}")
+    start_scheduler()
     yield
+    stop_scheduler()
 
 
 app = FastAPI(title="Data Clean Room API", lifespan=lifespan)
