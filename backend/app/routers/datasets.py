@@ -13,6 +13,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -613,37 +614,58 @@ def update_pii_column(
 @router.post("/api/datasets/{dataset_id}/expire")
 def manually_expire_dataset(
     dataset_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """AC1 (UC-13): DataSteward manually triggers early dataset expiration."""
-    from app.services.retention_service import expire_dataset
+    """UC-13 AC1: DataSteward expires a published dataset ahead of time.
 
+    Contract: docs/api/contract-sprint-4-uc12-uc13.md, section 2.
+    """
+    from app.services.retention import expire_dataset
+
+    # Role is checked before the lookup, so Owner and Foreign get the same 403
     if current_user.role != "DataSteward":
         log_event(
             actor=current_user.email,
             action="ACCESS_DENIED",
-            object=f"dataset:{dataset_id}:expire",
+            object=request.url.path,
             result="FORBIDDEN",
             db=db,
         )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only DataSteward can manually expire datasets",
+            detail="Only DataSteward can expire datasets",
         )
+
+    def _deny(code: int, result: str, detail: str):
+        log_event(
+            actor=current_user.email,
+            action="EXPIRE",
+            object=f"dataset:{dataset_id}",
+            result=result,
+            db=db,
+        )
+        raise HTTPException(status_code=code, detail=detail)
 
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
     if not dataset:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Dataset {dataset_id} not found",
+        _deny(status.HTTP_404_NOT_FOUND, "FAILURE", "Dataset not found.")
+    if dataset.status == "expired":
+        _deny(status.HTTP_409_CONFLICT, "CONFLICT", "Dataset is already expired")
+    if dataset.status != "published":
+        _deny(
+            status.HTTP_409_CONFLICT,
+            "CONFLICT",
+            "Only published datasets can be expired",
         )
 
-    result = expire_dataset(dataset, db, actor=current_user.email)
-    if not result["success"]:
+    result = expire_dataset(db, dataset, initiator=current_user.email)
+    if not result.success:
+        # DELETE / FAILURE is already audited by the service (EX1)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=result["detail"],
+            detail="Storage error: dataset files were not deleted",
         )
 
-    return {"id": dataset.id, "status": dataset.status, "detail": result["detail"]}
+    return result.to_response()

@@ -328,7 +328,7 @@ def reject_exchange_request(
         )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cannot approve request: dataset has expired",
+            detail="Cannot reject request: dataset has expired",
         )
 
     if req.status != ExchangeRequestStatus.PENDING:
@@ -384,17 +384,21 @@ def download_clean_dataset(
             detail=f"Request {request_id} not found",
         )
 
-    if req.dataset and req.dataset.status == "expired":
+    # UC-13 EX3 (contract 4): files are gone for good -> 410, not 403, so the UI
+    # can tell "deleted after retention" apart from a legal-basis denial
+    if req.status == ExchangeRequestStatus.EXPIRED or (
+        req.dataset and req.dataset.status == "expired"
+    ):
         log_event(
             actor=current_user.email,
             action="DENY",
-            object=f"request:{req.id}",
-            result="FORBIDDEN",
+            object=f"request:{req.id}:expired",
+            result="FAILURE",
             db=db,
         )
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Cannot download: dataset has expired",
+            status_code=status.HTTP_410_GONE,
+            detail="Dataset expired: retention period ended, files were deleted",
         )
 
     if req.status != ExchangeRequestStatus.APPROVED:

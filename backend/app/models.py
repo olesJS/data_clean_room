@@ -67,6 +67,10 @@ class Dataset(Base):
     retention_until = Column(Date, nullable=True)
     published_at = Column(DateTime, nullable=True)
     published_by = Column(String(255), nullable=True)
+    # UC-13: set when the dataset moves to "expired" (UTC; "scheduler" or
+    # the DataSteward's email)
+    expired_at = Column(DateTime, nullable=True)
+    expired_by = Column(String(255), nullable=True)
 
 
 class LegalBasisType(str, enum.Enum):

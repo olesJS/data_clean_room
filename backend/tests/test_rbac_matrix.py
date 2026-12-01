@@ -381,6 +381,10 @@ RESOURCE_MATRIX = {
     ): _codes(401, 200, 404, 403, 403),
     # UC-10: завантажує лише автор запиту; для інших запит «не існує»
     ("GET", "/api/requests/{approved}/download", None): _codes(401, 404, 404, 200, 404),
+    # UC-13: дострокове видалення — лише Steward; роль до пошуку набору
+    ("POST", "/api/datasets/{published}/expire", None): _codes(
+        401, 403, 403, 403, 200
+    ),
 }
 
 RESOURCE_CASES = [

@@ -59,6 +59,8 @@ class DatasetResponse(BaseModel):
     retention_until: Optional[date] = None
     published_at: Optional[datetime] = None
     published_by: Optional[str] = None
+    expired_at: Optional[datetime] = None
+    expired_by: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 

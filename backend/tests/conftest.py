@@ -4,6 +4,8 @@ import shutil
 # Set testing environment variables before importing app
 os.environ.setdefault("ENV", "test")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")
+# UC-13: the retention scheduler must never touch files or state in tests
+os.environ["RETENTION_SCHEDULER_ENABLED"] = "false"
 
 import pytest
 from fastapi.testclient import TestClient
