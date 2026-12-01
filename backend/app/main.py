@@ -9,6 +9,7 @@ from app.database import engine, init_db
 from app.routers import (
     audit,
     auth,
+    catalog,
     datasets,
     exchange,
     legal_basis,
@@ -50,6 +51,7 @@ app.include_router(datasets.router)
 app.include_router(legal_basis.router)
 app.include_router(quality.router)
 app.include_router(publication.router)
+app.include_router(catalog.router)
 app.include_router(exchange.router)
 
 
