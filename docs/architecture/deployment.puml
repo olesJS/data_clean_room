@@ -63,7 +63,8 @@ note bottom of BE
   RETENTION_SCHEDULER_ENABLED (true),
   RETENTION_CHECK_INTERVAL_SECONDS (3600).
   Один екземпляр backend: планувальник
-  не розрахований на репліки (ADR-002).
+  не розрахований на репліки
+  (ADR-002, наслідки рішення 5).
 end note
 
 note bottom of Uploads

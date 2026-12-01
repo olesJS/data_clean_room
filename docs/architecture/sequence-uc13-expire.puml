@@ -105,7 +105,7 @@ deactivate API
 
 note over API
   Дії з expired-набором (анонімізація, публікація,
-  approve / reject, метадані) -> 409 Dataset is expired
+  approve / reject, метадані) -> 409
 end note
 
 @enduml

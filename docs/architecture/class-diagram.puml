@@ -184,6 +184,9 @@ class PiiFinding <<JSON pii_json>> {
     + pii_type: string
     + confidence: float
     + sample_masked: string
+    + detection_method: string
+    + user_confirmed: bool [0..1]
+    + corrected_pii_type: string [0..1]
 }
 
 class QualityRule <<YAML data/*_rules.yaml>> {

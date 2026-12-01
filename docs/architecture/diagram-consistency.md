@@ -31,13 +31,15 @@
 
 ## Спринт 4 — звірка з кодом (SCRUM-99)
 
-Дата: 01.12.2026. База: `main` після злиття SCRUM-81 (PR #57) і SCRUM-82 (PR #61); контракт API v1.1 (SCRUM-76), ADR-002. PNG відрендерено PlantUML 1.2026.9.
+Дата: 01.12.2026. База: `main` після злиття SCRUM-81 (PR #57); контракт API v1.1 (SCRUM-76), ADR-002. PNG відрендерено PlantUML 1.2026.9.
+
+> **SCRUM-82 ще не в `main`.** PR #61 злито в гілку SCRUM-81 уже після її злиття в `main`, тому `routers/catalog.py`, `Dataset.description` і `column_semantics` у `main` поки відсутні. На діаграмах вони показані за контрактом (розділи 1.1, 6) і позначені нижче як «очікує SCRUM-82». Оновити цю примітку, коли SCRUM-82 потрапить у `main`.
 
 | Діаграма | Що змінено | Статус |
 |---|---|---|
-| `class-diagram.puml` | Класи відповідають таблицям `models.py`: `Dataset` з `expired_at`, `expired_by`, `description`, `column_semantics`; `DatasetStatus` (`uploaded → published → expired`); `ExchangeRequestStatus.expired`; `LegalBasis` з enum-ами та property `is_active` / `status`; `DatasetVersion.kind`, `AnonymizationMethod` з фактичними полями. Прибрано сутності без таблиць (`Policy`, `RuleViolation`, `AuditEvent`); правила якості показано як YAML, профіль і PII — як JSON у `Dataset`. Класи даних — лише `Internal` / `Confidential` / `Personal`. | OK |
+| `class-diagram.puml` | Класи відповідають таблицям `models.py` (поля SCRUM-82 — за контрактом, очікує SCRUM-82): `Dataset` з `expired_at`, `expired_by`, `description`, `column_semantics`; `DatasetStatus` (`uploaded → published → expired`); `ExchangeRequestStatus.expired`; `LegalBasis` з enum-ами та property `is_active` / `status`; `DatasetVersion.kind`, `AnonymizationMethod` з фактичними полями. Прибрано сутності без таблиць (`Policy`, `RuleViolation`, `AuditEvent`); правила якості показано як YAML, профіль і PII — як JSON у `Dataset`. Класи даних — лише `Internal` / `Confidential` / `Personal`. `PiiFinding` з `detection_method`, `user_confirmed`, `corrected_pii_type` (підтвердження PII, UC-05). | OK, крім полів SCRUM-82 |
 | `sequence-uc13-expire.puml` (нова) | Планувальник → вибір наборів → видалення файлів → `expired` → запити `expired` → `DELETE` / `EXPIRE`; AC1 Steward (`POST /expire`, 403 / 404 / 409 / 500 / 200); EX1–EX3, 410 на завантаження. | OK |
-| `component.puml` | Додано роутери `quality`, `publication`, `exchange`, `catalog`; сервіси `anonymizer`, `publication_gate`, `exchange_service`, `retention`; планувальник APScheduler у backend; усі сім таблиць БД. | OK |
+| `component.puml` | Додано роутери `quality`, `publication`, `exchange`, `catalog` (`catalog` — очікує SCRUM-82); сервіси `anonymizer`, `publication_gate`, `exchange_service`, `retention`; планувальник APScheduler у backend; усі сім таблиць БД. | OK, крім `catalog` |
 | `deployment.puml` | Планувальник у процесі backend; змінні `HMAC_KEY`, `RETENTION_*`; обмеження: один екземпляр backend, uploads без volume. | OK |
 | `sequence-exchange.puml` | Схвалює власник, перевірка підстави на схваленні й завантаженні — відповідає коду. Додати повторне завантаження (SCRUM-74) і 410 для `expired`. | Після заморожування 02.12 |
 | `sequence-publish.puml` | Додати `quality_blocked`, відкидання reject-рядків і 409 на анонімізацію після публікації (SCRUM-79, 80). | Після заморожування 02.12 |
