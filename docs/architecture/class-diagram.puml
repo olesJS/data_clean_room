@@ -13,41 +13,21 @@ skinparam class {
     HeaderBackgroundColor #ECEFF1
 }
 
-title Data Clean Room - Class Diagram (Sprint 3 target: exchange, publication, consent)
+title Data Clean Room - Class Diagram (Sprint 4: models.py після SCRUM-81, SCRUM-82)
 
 ' ==========================================
-' Core entities
+' Таблиці БД (backend/app/models.py, Alembic)
 ' ==========================================
 
-class User {
+class User <<table users>> {
     + id: int
     + email: string
-    + role: Role
+    + hashed_password: string
+    + role: string
     + created_at: datetime
-    --
-    + login(): bool
-    + request_access(dataset_id: int): ExchangeRequest
 }
 
-enum Role {
-    DataProvider
-    DataConsumer
-    DataSteward
-}
-
-class Policy {
-    + id: int
-    + name: string
-    + type: string
-    + classification_level: string
-    + retention_days: int
-    + allow_raw_access: bool
-    + created_at: datetime
-    --
-    + evaluate_access(user: User, dataset: Dataset): bool
-}
-
-class Dataset {
+class Dataset <<table datasets>> {
     + id: int
     + name: string
     + original_filename: string
@@ -57,200 +37,216 @@ class Dataset {
     + columns: JSON
     + row_count: int
     + uploaded_by: string
+    + created_at: datetime
     + data_class: string
     + quality_score: float
     + profile_json: JSON
     + pii_json: JSON
-    + status: string
-    + published_at: datetime
+    + status: DatasetStatus
     + retention_until: date
-    + published_by: int
-    + created_at: datetime
-    --
-    + run_profiling(): List<ColumnProfile>
-    + evaluate_quality(rules_path: string): dict
-    + detect_pii(): List<PiiFinding>
+    + published_at: datetime
+    + published_by: string
+    + expired_at: datetime
+    + expired_by: string
+    + description: text
+    + column_semantics: JSON
 }
 
-class DatasetVersion {
+class DatasetVersion <<table dataset_versions>> {
     + id: int
     + dataset_id: int
-    + kind: string
+    + kind: DatasetVersionKind
     + file_path: string
     + sha256: string
     + row_count: int
-    + created_by: int
+    + created_by: int [0..1]
     + created_at: datetime
-    --
-    + is_clean(): bool
 }
 
-class QualityRule {
+class AnonymizationMethod <<table anonymization_methods>> {
     + id: int
     + dataset_id: int
     + column_name: string
-    + condition: string
-    + action: string
-    + description: string
-    + created_at: datetime
-    --
-    + apply(df: DataFrame): RuleViolation
+    + method: AnonymizationMethodType
+    + params: JSON
+    + applied_by: int [0..1]
+    + applied_at: datetime
 }
 
-class RuleViolation {
-    + id: int
-    + dataset_id: int
-    + rule_id: int
-    + column_name: string
-    + violation_count: int
-    + action_taken: string
-    + is_blocking: bool
-    + created_at: datetime
-}
-
-' ColumnProfile and PiiFinding are embedded JSON structures stored in
-' Dataset.profile_json and Dataset.pii_json (PR #18), not separate tables.
-class ColumnProfile <<JSON>> {
-    + name: string
-    + type: string
-    + null_count: int
-    + null_percentage: float
-    + unique_count: int
-    + outliers_count: int
-    + future_dates_count: int
-    + min: float
-    + max: float
-    + mean: float
-    + is_pii: bool
-    + pii_type: string
-    + pii_confidence: float
-    --
-    + calculate_metrics(): void
-}
-
-class PiiFinding <<JSON>> {
-    + column_name: string
-    + pii_type: string
-    + confidence: float
-    + sample_masked: string
-    + detection_method: string
-    + user_confirmed: bool
-    + corrected_pii_type: string
-    --
-    + verify(): void
-}
-
-class AnonymizationMethod {
-    + id: int
-    + dataset_id: int
-    + pii_finding_ref: string
-    + method_type: string
-    + parameters: dict
-    + is_applied: bool
-    + created_at: datetime
-    --
-    + execute(series: Series): Series
-}
-
-class LegalBasis {
+class LegalBasis <<table legal_basis>> {
     + id: UUID
     + dataset_id: int
-    + type: string
+    + type: LegalBasisType
     + document_ref: string
     + date: date
-    + purpose: string
-    + valid_until: date
-    + revoked_at: datetime
-    + revoked_by: int
-    + revoked_reason: string
+    + purpose: LegalBasisPurpose
+    + valid_until: date [0..1]
     + entered_by: int
     + created_at: datetime
+    + revoked_at: datetime [0..1]
+    + revoked_by: int [0..1]
+    + revoked_reason: string [0..1]
     --
-    + is_active(): bool
+    + is_active: bool {property}
+    + status: string {property}
 }
 
-class ExchangeRequest {
+class ExchangeRequest <<table exchange_requests>> {
     + id: int
     + dataset_id: int
     + consumer_id: int
-    + reviewed_by: int
-    + status: string
     + purpose: string
-    + review_comment: string
-    + requested_at: datetime
-    + reviewed_at: datetime
-    + access_until: datetime
+    + status: ExchangeRequestStatus
+    + reviewed_by: int [0..1]
+    + review_comment: string [0..1]
     + created_at: datetime
-    + updated_at: datetime
-    --
-    + approve(reviewed_by: int): void
-    + reject(reviewed_by: int, reason: string): void
-    + check_access(): bool
+    + reviewed_at: datetime [0..1]
 }
 
-class AuditEvent {
+class AuditLog <<table audit_logs>> {
     + id: int
+    + timestamp: datetime
     + actor: string
     + action: string
     + object: string
     + result: string
-    + timestamp: datetime
-    --
-    + log(): void
 }
 
 ' ==========================================
-' Relationships and multiplicities
+' Enum-и
 ' ==========================================
 
-User "1" --- "0..*" Dataset : owns >
-User "*" --- "1" Role : assigned >
-Policy "1" --- "*" Dataset : applies to >
+enum Role {
+    DataProvider
+    DataConsumer
+    DataSteward
+}
 
-Dataset "1" --- "0..*" LegalBasis : governed by >
-Dataset "1" --- "0..*" QualityRule : has >
-Dataset "1" --- "0..*" RuleViolation : records >
-Dataset "1" --- "0..*" AnonymizationMethod : applies >
-Dataset "1" *-- "1..2" DatasetVersion : versions >
-Dataset "1" *-- "0..*" ColumnProfile : profile_json >
-Dataset "1" *-- "0..*" PiiFinding : pii_json >
+enum DatasetStatus {
+    uploaded
+    published
+    expired
+}
 
-ExchangeRequest "*" --- "1" Dataset : targets >
-User "1" --- "0..*" LegalBasis : enters >
-User "1" --- "*" ExchangeRequest : requests >
-User "0..1" --- "*" ExchangeRequest : reviews >
-User "0..1" --- "*" AuditEvent : performs >
+enum DataClass {
+    Internal
+    Confidential
+    Personal
+}
 
-QualityRule "1" --- "*" RuleViolation : triggers >
-PiiFinding "0..1" --- "0..1" AnonymizationMethod : resolved by >
+enum DatasetVersionKind {
+    raw
+    clean
+}
 
-note bottom of Dataset
-  Sprint 2 stores profiling and PII as JSON:
-  profile_json -> ColumnProfile[],
-  pii_json -> PiiFinding[].
-  Sprint 3 adds DatasetVersion (raw + clean);
-  ColumnProfile and PiiFinding remain embedded JSON.
+enum AnonymizationMethodType {
+    mask
+    generalize
+    hmac
+}
+
+enum LegalBasisType {
+    consent
+    contract
+    law
+}
+
+enum LegalBasisPurpose {
+    analytics
+    research
+    reporting
+    publication
+}
+
+enum ExchangeRequestStatus {
+    pending
+    approved
+    rejected
+    downloaded
+    expired
+}
+
+' ==========================================
+' Не таблиці: JSON у Dataset і YAML-правила
+' ==========================================
+
+class ColumnProfile <<JSON profile_json>> {
+    + name: string
+    + type: string
+    + null_count: int
+    + unique_count: int
+    + outliers_count: int
+    + future_dates_count: int
+}
+
+class PiiFinding <<JSON pii_json>> {
+    + column_name: string
+    + pii_type: string
+    + confidence: float
+    + sample_masked: string
+}
+
+class QualityRule <<YAML data/*_rules.yaml>> {
+    + column: string
+    + condition: string
+    + action: reject | flag | block
+}
+
+' ==========================================
+' Зв'язки
+' ==========================================
+
+User "1" -- "0..*" Dataset : owns (uploaded_by) >
+Dataset "1" *-- "1..*" DatasetVersion : versions >
+Dataset "1" *-- "0..*" AnonymizationMethod : applies >
+Dataset "1" *-- "0..*" LegalBasis : governed by >
+Dataset "1" -- "0..*" ExchangeRequest : targeted by <
+User "1" -- "0..*" ExchangeRequest : requests (consumer_id) >
+User "0..1" -- "0..*" ExchangeRequest : reviews (owner) >
+User "1" -- "0..*" LegalBasis : enters / revokes >
+Dataset "1" *-- "0..*" ColumnProfile
+Dataset "1" *-- "0..*" PiiFinding
+Dataset ..> QualityRule : evaluated by quality_engine
+AuditLog ..> User : actor = email | "scheduler"
+
+User ..> Role
+Dataset ..> DatasetStatus
+Dataset ..> DataClass
+DatasetVersion ..> DatasetVersionKind
+AnonymizationMethod ..> AnonymizationMethodType
+LegalBasis ..> LegalBasisType
+LegalBasis ..> LegalBasisPurpose
+ExchangeRequest ..> ExchangeRequestStatus
+
+note right of Dataset
+  status: uploaded -> published -> expired (кінцевий).
+  expired_at / expired_by: UC-13, "scheduler" або email Steward.
+  description, column_semantics {колонка: опис}: UC-12, SCRUM-82.
+  Після expired файли версій видалено, рядок лишається.
 end note
 
 note right of DatasetVersion
-  Sprint 3: one raw version and one clean version.
-  Only the clean version can be published or downloaded.
+  raw — завантажений файл; clean — після анонімізації.
+  Consumer отримує лише clean (UC-10).
+  Після UC-13 запис лишається як lineage, файлу немає.
 end note
 
-note right of LegalBasis
-  id is a UUID stored as String(36).
-  purpose and valid_until define the consent scope;
-  revoked_at / revoked_by record withdrawal.
+note bottom of LegalBasis
+  status = revoked -> expired -> active (контракт §6.3).
+  Чинна: не відкликана і valid_until >= сьогодні.
 end note
 
 note bottom of ExchangeRequest
-  status: Requested | Approved | Rejected | Downloaded | Expired.
-  consumer_id / reviewed_by align with SCRUM-56;
-  access_until / Expired follow UC-09 EX3.
+  Схвалює лише власник набору (DataProvider).
+  expired — разом із набором з pending / approved / downloaded;
+  rejected не змінюється (ADR-002, рішення 5).
 end note
 
 legend right
-  <<JSON>> = embedded JSON structure, not a separate DB table
+  <<table ...>> — таблиця PostgreSQL (Alembic)
+  <<JSON ...>> — вкладена структура в полі Dataset
+  <<YAML ...>> — правила якості у файлах, не в БД
+  User.role зберігається рядком зі значень Role
 endlegend
 
 @enduml

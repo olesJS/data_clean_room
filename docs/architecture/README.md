@@ -5,6 +5,8 @@
 - [Послідовність обміну даними](sequence-exchange.puml) — [PNG](sequence-exchange.png)
 - [Послідовність публікації](sequence-publish.puml) — [PNG](sequence-publish.png)
 - [Діаграма класів](class-diagram.puml) — [PNG](class-diagram.png)
+- [Послідовність UC-13: видалення після терміну](sequence-uc13-expire.puml) — [PNG](sequence-uc13-expire.png) (SCRUM-99)
+- [Компоненти](component.puml) — [PNG](component.png), [розгортання](deployment.puml) — [PNG](deployment.png)
 
 Файли `.puml` — джерело істини. PNG відрендерено PlantUML 1.2026.9.
 
@@ -20,3 +22,7 @@
 Діаграма класів — цільовий стан Спринту 3. Її треба фіналізувати після merge
 SCRUM-57 (поля публікації), SCRUM-55 (`DatasetVersion` / анонімізація) і SCRUM-58
 (чинність правової підстави). Статус звірки — у [diagram-consistency.md](diagram-consistency.md).
+
+## Звірка з кодом Спринту 4 (SCRUM-99)
+
+Стан звірки кожної діаграми з кодом — у [diagram-consistency.md](diagram-consistency.md), розділ «Спринт 4».

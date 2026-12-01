@@ -1,0 +1,111 @@
+@startuml
+!pragma layout smetana
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam roundcorner 8
+skinparam shadowing false
+skinparam defaultFontName "Segoe UI", Arial, sans-serif
+skinparam participant {
+    BackgroundColor #FFFFFF
+    BorderColor #2C3E50
+}
+skinparam sequence {
+    ArrowColor #2C3E50
+    LifeLineBorderColor #95A5A6
+    LifeLineBackgroundColor #F8F9F9
+}
+
+title Data Clean Room - UC-13 Видалення після терміну зберігання (Sprint 4, SCRUM-81)
+
+participant "Scheduler\n(APScheduler,\nу процесі backend)" as Sched
+actor Steward
+actor Consumer
+participant "API\n(FastAPI)" as API
+participant "RetentionService\n(services/retention.py)" as RS
+database DB
+participant FileStorage
+participant AuditLog
+
+autonumber
+
+== Основний потік: планувальник (при старті і кожні RETENTION_CHECK_INTERVAL_SECONDS) ==
+
+Sched -> RS: run_retention(today, initiator="scheduler")
+activate RS
+RS -> DB: datasets: status = published\nAND retention_until < today
+DB --> RS: набори з минулим терміном
+
+loop для кожного набору
+  RS -> DB: версії raw і clean (dataset_versions)
+  loop для кожного файлу версії
+    RS -> FileStorage: видалити файл
+    alt файл видалено
+      FileStorage --> RS: ok
+      RS -> AuditLog: DELETE dataset:{id}:version:{vid}:{raw|clean}\nactor=scheduler, SUCCESS
+    else EX2: файлу вже немає
+      FileStorage --> RS: missing
+      note right of RS: не помилка,\nподії DELETE немає
+    else EX1: сховище недоступне
+      FileStorage --> RS: error
+      RS -> AuditLog: DELETE ... FAILURE
+      note right of RS
+        статус набору не змінюється;
+        повторна спроба в наступному запуску
+      end note
+    end
+  end
+  opt усі файли видалено або їх уже не було
+    RS -> DB: Dataset.status = expired,\nexpired_at, expired_by = scheduler
+    RS -> DB: запити pending / approved / downloaded -> expired\n(rejected без змін)
+    RS -> AuditLog: EXPIRE dataset:{id}, SUCCESS
+    RS -> AuditLog: EXPIRE request:{id}, SUCCESS (на кожен запит)
+  end
+end
+deactivate RS
+note over DB
+  картка, метадані, lineage (dataset_versions),
+  legal_basis і audit_logs лишаються
+end note
+
+== AC1: Steward видаляє достроково ==
+
+Steward -> API: POST /api/datasets/{id}/expire
+activate API
+alt роль не DataSteward
+  API -> AuditLog: ACCESS_DENIED, FORBIDDEN
+  API --> Steward: 403
+else набору немає
+  API -> AuditLog: EXPIRE dataset:{id}, FAILURE
+  API --> Steward: 404
+else набір uploaded або вже expired
+  API -> AuditLog: EXPIRE dataset:{id}, CONFLICT
+  API --> Steward: 409
+else набір published
+  API -> RS: expire_dataset(dataset, initiator=email Steward)
+  RS -> FileStorage: видалити файли raw і clean
+  RS -> DB: expired, expired_by = email Steward; запити -> expired
+  RS -> AuditLog: DELETE ..., EXPIRE ... (actor = email Steward)
+  alt EX1: файл не видалено
+    API --> Steward: 500 Storage error (статус не змінено)
+  else успіх
+    API --> Steward: 200 {status: expired, deleted_versions, expired_requests}
+  end
+end
+deactivate API
+
+== EX3: завантаження після видалення ==
+
+Consumer -> API: GET /api/requests/{id}/download
+activate API
+API -> DB: запит Consumer'а
+DB --> API: status = expired
+API -> AuditLog: DENY request:{id}:expired, FAILURE
+API --> Consumer: 410 Gone
+deactivate API
+
+note over API
+  Дії з expired-набором (анонімізація, публікація,
+  approve / reject, метадані) -> 409 Dataset is expired
+end note
+
+@enduml

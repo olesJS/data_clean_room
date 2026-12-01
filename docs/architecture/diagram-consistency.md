@@ -27,3 +27,19 @@
 | Назви ендпоінтів | raw-критерії SCRUM-57 | OK | `POST /api/datasets/{id}/anonymize/preview`, `POST /api/datasets/{id}/anonymize`, `GET /api/datasets/{id}/publish/check?retention_until=YYYY-MM-DD`, `POST /api/datasets/{id}/publish`, `POST /api/legal-basis/{id}/revoke`. |
 | `GET /publish/check` не змінює стан | REST + SCRUM-55/57 | OK | Лише читання; `retention_until` передається параметром, бо до публікації поле набору ще порожнє; створення clean-версії — окремий `POST /anonymize`. |
 | Місце exchange flow у проєкті | SCRUM-56 (Назар, backend) | OK | Flow не видалено; `sequence-exchange.puml` — контракт для SCRUM-56, а не дублювання реалізації. |
+
+
+## Спринт 4 — звірка з кодом (SCRUM-99)
+
+Дата: 01.12.2026. База: `main` після злиття SCRUM-81 (PR #57) і SCRUM-82 (PR #61); контракт API v1.1 (SCRUM-76), ADR-002. PNG відрендерено PlantUML 1.2026.9.
+
+| Діаграма | Що змінено | Статус |
+|---|---|---|
+| `class-diagram.puml` | Класи відповідають таблицям `models.py`: `Dataset` з `expired_at`, `expired_by`, `description`, `column_semantics`; `DatasetStatus` (`uploaded → published → expired`); `ExchangeRequestStatus.expired`; `LegalBasis` з enum-ами та property `is_active` / `status`; `DatasetVersion.kind`, `AnonymizationMethod` з фактичними полями. Прибрано сутності без таблиць (`Policy`, `RuleViolation`, `AuditEvent`); правила якості показано як YAML, профіль і PII — як JSON у `Dataset`. Класи даних — лише `Internal` / `Confidential` / `Personal`. | OK |
+| `sequence-uc13-expire.puml` (нова) | Планувальник → вибір наборів → видалення файлів → `expired` → запити `expired` → `DELETE` / `EXPIRE`; AC1 Steward (`POST /expire`, 403 / 404 / 409 / 500 / 200); EX1–EX3, 410 на завантаження. | OK |
+| `component.puml` | Додано роутери `quality`, `publication`, `exchange`, `catalog`; сервіси `anonymizer`, `publication_gate`, `exchange_service`, `retention`; планувальник APScheduler у backend; усі сім таблиць БД. | OK |
+| `deployment.puml` | Планувальник у процесі backend; змінні `HMAC_KEY`, `RETENTION_*`; обмеження: один екземпляр backend, uploads без volume. | OK |
+| `sequence-exchange.puml` | Схвалює власник, перевірка підстави на схваленні й завантаженні — відповідає коду. Додати повторне завантаження (SCRUM-74) і 410 для `expired`. | Після заморожування 02.12 |
+| `sequence-publish.puml` | Додати `quality_blocked`, відкидання reject-рядків і 409 на анонімізацію після публікації (SCRUM-79, 80). | Після заморожування 02.12 |
+| `activity-*.drawio` | Гілка `Expired` і відмова при простроченій / відкликаній підставі — узгодити з Ангеліною (SCRUM-64). | Узгоджується |
+| `zachman-matrix.md` | Оновити клітинки When і Why (політика видалення) та статуси Alembic / `DatasetVersion` / `ExchangeRequest`. | Після заморожування 02.12 |
