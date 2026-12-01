@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getQualityReport, getQualityRules } from '../api/quality'
 import type { QualityAction, QualityReport, QualityRule, QualityViolation } from '../api/types'
+import { StatusBadge } from '../components/Badges'
 
 const ACTIONS: QualityAction[] = ['reject', 'flag', 'block']
 
@@ -34,7 +35,15 @@ function errorStatus(error: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined
 }
 
-function describeError(status: number | undefined): { title: string; text: string; retry: boolean } {
+function describeError(status: number | undefined): { title: string; text: string; retry: boolean; expired?: boolean } {
+  if (status === 409) {
+    return {
+      title: 'Набір видалено (термін зберігання минув)',
+      text: 'Фізичний файл набору видалено після закінчення терміну зберігання, тому повторний розрахунок порушень якості недоступний.',
+      retry: false,
+      expired: true,
+    }
+  }
   if (status === 404) {
     return {
       title: 'Правила й порушення для цього набору недоступні',
@@ -294,9 +303,14 @@ function LoadingState() {
 }
 
 function ErrorState({ httpStatus, onRetry }: { httpStatus?: number; onRetry: () => void }) {
-  const { title, text, retry } = describeError(httpStatus)
+  const { title, text, retry, expired } = describeError(httpStatus)
   return (
     <div className="qr-error" role="alert">
+      {expired ? (
+        <div style={{ marginBottom: 'var(--space-2)' }}>
+          <StatusBadge value="Expired" />
+        </div>
+      ) : null}
       <p className="qr-error__title">{title}</p>
       <p className="qr-error__text">{text}</p>
       {retry ? (

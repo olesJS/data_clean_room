@@ -31,4 +31,5 @@ export const endpoints = {
   legalBasisRevoke: (id: string) => `/api/legal-basis/${id}/revoke`,
   publishCheck: (id: number | string) => `/api/datasets/${id}/publish/check`,
   publish: (id: number | string) => `/api/datasets/${id}/publish`,
+  datasetExpire: (id: number | string) => `/api/datasets/${id}/expire`,
 }

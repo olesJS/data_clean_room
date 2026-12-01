@@ -12,7 +12,7 @@ import type {
   PiiType,
 } from '../api/types'
 import { ANONYMIZATION_METHOD_LABELS } from '../api/types'
-import { ClassBadge } from '../components/Badges'
+import { ClassBadge, StatusBadge } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
 import {
@@ -97,6 +97,12 @@ function formatError(err: unknown): string {
     if (err.status === 404) {
       return 'Набір даних не знайдено або він не належить поточному користувачу.'
     }
+    if (err.status === 409) {
+      if (err.message.toLowerCase().includes('expired')) {
+        return 'Набір видалено після завершення терміну зберігання — анонімізація недоступна.'
+      }
+      return err.message || 'Конфлікт стану набору (409).'
+    }
     if (err.status === 422) {
       return `Помилка параметрів анонімізації: ${err.message}`
     }
@@ -120,6 +126,7 @@ export default function AnonymizePage() {
 
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<'preview' | 'apply' | null>(null)
+  const [expiredBy409, setExpiredBy409] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -190,6 +197,9 @@ export default function AnonymizePage() {
       setPreview(res)
       setNotice('Попередній перегляд успішно побудовано. Перегляньте значення у таблиці нижче.')
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
+        setExpiredBy409(true)
+      }
       setError(formatError(err))
     } finally {
       setBusy(null)
@@ -213,6 +223,9 @@ export default function AnonymizePage() {
         // Якщо повторний запит scan завершився з помилкою, не ламаємо стан успіху
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
+        setExpiredBy409(true)
+      }
       setError(formatError(err))
     } finally {
       setBusy(null)
@@ -509,20 +522,26 @@ export default function AnonymizePage() {
                 Колонок з налаштованим методом: {Object.keys(methods).length} з {findings.length}
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-                <Button
-                  variant="secondary"
-                  onClick={handlePreview}
-                  disabled={busy !== null}
-                >
-                  {busy === 'preview' ? 'Побудова прев\'ю…' : 'Попередній перегляд'}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={handleApply}
-                  disabled={!canApply}
-                >
-                  {busy === 'apply' ? 'Застосування…' : 'Застосувати анонімізацію'}
-                </Button>
+                {expiredBy409 ? (
+                  <StatusBadge value="Expired" />
+                ) : (
+                  <>
+                    <Button
+                      variant="secondary"
+                      onClick={handlePreview}
+                      disabled={busy !== null}
+                    >
+                      {busy === 'preview' ? 'Побудова прев\'ю…' : 'Попередній перегляд'}
+                    </Button>
+                    <Button
+                      variant="primary"
+                      onClick={handleApply}
+                      disabled={!canApply}
+                    >
+                      {busy === 'apply' ? 'Застосування…' : 'Застосувати анонімізацію'}
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           </section>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ApiError } from '../api/client'
 import {
   approveExchangeRequest,
   fetchExchangeRequests,
@@ -26,16 +27,24 @@ import {
 } from '../components/icons'
 
 function format409Reason(message: string): string {
-  if (message.includes('revoked')) {
+  const lower = message.toLowerCase()
+  if (
+    lower.includes('dataset has expired') ||
+    lower.includes('dataset is expired') ||
+    lower.includes('status expired')
+  ) {
+    return 'Набір даних видалено після завершення терміну зберігання — дія неможлива.'
+  }
+  if (lower.includes('revoked')) {
     return 'Згоду субʼєкта даних відкликано — схвалення неможливе (UC-12).'
   }
-  if (message.includes('purpose_mismatch')) {
+  if (lower.includes('purpose_mismatch')) {
     return 'Мета запиту не відповідає дозволеній правовій підставі набору.'
   }
-  if (message.includes('no_legal_basis')) {
+  if (lower.includes('no_legal_basis')) {
     return 'Для цього набору відсутня чинна правова підстава.'
   }
-  if (message.includes('expired')) {
+  if (lower.includes('expired')) {
     return 'Термін дії правової підстави вичерпано.'
   }
   return message
@@ -50,8 +59,8 @@ export default function AccessRequestsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  // Filter: 'all' | 'pending' | 'approved' | 'rejected'
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('pending')
+  // Filter: 'all' | 'pending' | 'approved' | 'rejected' | 'expired'
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'expired'>('pending')
 
   // Modals state
   const [approveTarget, setApproveTarget] = useState<ExchangeRequest | null>(null)
@@ -146,6 +155,14 @@ export default function AccessRequestsPage() {
       }).length,
     [requests],
   )
+  const expiredCount = useMemo(
+    () =>
+      requests.filter((r) => {
+        const s = String(r.status).toLowerCase()
+        return s === 'expired'
+      }).length,
+    [requests],
+  )
 
   // Open Approve Modal
   const openApproveModal = (req: ExchangeRequest) => {
@@ -171,6 +188,11 @@ export default function AccessRequestsPage() {
       await loadRequests()
     } catch (err) {
       const rawMsg = err instanceof Error ? err.message : 'Не вдалося схвалити запит'
+      if (err instanceof ApiError && err.status === 409 && rawMsg.toLowerCase().includes('expired')) {
+        setRequests((prev) =>
+          prev.map((r) => (r.dataset_id === approveTarget.dataset_id ? { ...r, status: 'expired' } : r)),
+        )
+      }
       setApproveError(format409Reason(rawMsg))
     } finally {
       setApproveSubmitting(false)
@@ -190,7 +212,13 @@ export default function AccessRequestsPage() {
       setRejectTarget(null)
       await loadRequests()
     } catch (err) {
-      setRejectError(err instanceof Error ? err.message : 'Не вдалося відхилити запит')
+      const rawMsg = err instanceof Error ? err.message : 'Не вдалося відхилити запит'
+      if (err instanceof ApiError && err.status === 409 && rawMsg.toLowerCase().includes('expired')) {
+        setRequests((prev) =>
+          prev.map((r) => (r.dataset_id === rejectTarget.dataset_id ? { ...r, status: 'expired' } : r)),
+        )
+      }
+      setRejectError(format409Reason(rawMsg))
     } finally {
       setRejectSubmitting(false)
     }
@@ -291,6 +319,13 @@ export default function AccessRequestsPage() {
               >
                 Відхилені ({rejectedCount})
               </button>
+              <button
+                type="button"
+                className={`tab-pill ${statusFilter === 'expired' ? 'tab-pill--active' : ''}`}
+                onClick={() => setStatusFilter('expired')}
+              >
+                Видалені ({expiredCount})
+              </button>
             </div>
           </div>
 
@@ -343,6 +378,7 @@ export default function AccessRequestsPage() {
                     {filteredRequests.map((req) => {
                       const s = String(req.status).toLowerCase()
                       const isPending = s === 'pending' || s === 'requested'
+                      const isExpiredReq = s === 'expired'
 
                       return (
                         <tr key={req.id}>
@@ -373,7 +409,11 @@ export default function AccessRequestsPage() {
                             )}
                           </td>
                           <td style={{ textAlign: 'right' }}>
-                            {isPending ? (
+                            {isExpiredReq ? (
+                              <span className="caption text-muted" title="Набір видалено після терміну зберігання; схвалення й відхилення неможливі">
+                                Видалено
+                              </span>
+                            ) : isPending ? (
                               isProvider ? (
                                 <div style={{ display: 'flex', gap: 'var(--space-1)', justifyContent: 'flex-end' }}>
                                   <Button

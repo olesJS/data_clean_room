@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ApiError } from '../api/client'
 import {
   createLegalBasis,
   fetchLegalBasis,
@@ -11,6 +12,7 @@ import {
   type LegalBasisPurpose,
   type LegalBasisType,
 } from '../api/types'
+import { StatusBadge } from './Badges'
 import { Button } from './Button'
 import { ErrorMessage } from './ErrorMessage'
 import { IconCheck, IconInfo, IconRefresh, IconShield, IconX } from './icons'
@@ -34,11 +36,14 @@ function basisStatus(basis: LegalBasis): { label: string; tone: string } {
 
 interface LegalBasisPanelProps {
   datasetId: number | string
+  isExpired?: boolean
   onChanged?: () => void
 }
 
-export function LegalBasisPanel({ datasetId, onChanged }: LegalBasisPanelProps) {
+export function LegalBasisPanel({ datasetId, isExpired = false, onChanged }: LegalBasisPanelProps) {
   const [bases, setBases] = useState<LegalBasis[] | null>(null)
+  const [expiredBy409, setExpiredBy409] = useState(false)
+  const effectiveExpired = isExpired || expiredBy409
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
@@ -96,7 +101,13 @@ export function LegalBasisPanel({ datasetId, onChanged }: LegalBasisPanelProps) 
       setValidUntil('')
       onChanged?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Не вдалося створити правову підставу')
+      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
+        setExpiredBy409(true)
+        setShowForm(false)
+        setError('Набір видалено (термін зберігання минув) — додавання правової підстави неможливе (409).')
+      } else {
+        setError(err instanceof Error ? err.message : 'Не вдалося створити правову підставу')
+      }
     } finally {
       setSubmitting(false)
     }
@@ -146,7 +157,9 @@ export function LegalBasisPanel({ datasetId, onChanged }: LegalBasisPanelProps) 
             <IconRefresh size={16} />
             <span>Оновити</span>
           </Button>
-          {!showForm && (
+          {effectiveExpired ? (
+            <StatusBadge value="Expired" />
+          ) : !showForm ? (
             <Button
               variant="primary"
               onClick={() => {
@@ -157,7 +170,7 @@ export function LegalBasisPanel({ datasetId, onChanged }: LegalBasisPanelProps) 
             >
               <span>+ Додати підставу</span>
             </Button>
-          )}
+          ) : null}
         </div>
       </div>
 

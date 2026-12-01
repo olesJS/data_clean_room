@@ -8,9 +8,10 @@ import {
   type LegalBasisPurpose,
 } from '../api/types'
 import { useAuth } from '../auth/useAuth'
-import { ClassBadge, LegalBasisStatusBadge } from '../components/Badges'
+import { ClassBadge, LegalBasisStatusBadge, RetentionLabel, StatusBadge } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { ExpireDatasetModal } from '../components/ExpireDatasetModal'
 import {
   IconAlert,
   IconCheck,
@@ -18,8 +19,10 @@ import {
   IconRefresh,
   IconSearch,
   IconShield,
+  IconTrash,
   IconX,
 } from '../components/icons'
+import type { ExpireResult } from '../api/types'
 
 const PURPOSES: LegalBasisPurpose[] = ['analytics', 'research', 'reporting', 'publication']
 
@@ -43,6 +46,23 @@ export default function CatalogPage() {
   const [requestSubmitting, setRequestSubmitting] = useState(false)
   const [requestError, setRequestError] = useState<string | null>(null)
   const [requestSuccess, setRequestSuccess] = useState<string | null>(null)
+
+  // UC-13: Early Expire Modal State (DataSteward only)
+  const [expireTarget, setExpireTarget] = useState<CatalogItem | null>(null)
+  const [expireSuccess, setExpireSuccess] = useState<string | null>(null)
+
+  const handleExpired = (result: ExpireResult) => {
+    const expiredName = expireTarget?.name ?? `#${result.dataset_id}`
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === result.dataset_id
+          ? { ...item, status: 'expired', expired_at: result.expired_at }
+          : item,
+      ),
+    )
+    setExpireTarget(null)
+    setExpireSuccess(`Набір «${expiredName}» достроково видалено.`)
+  }
 
   const loadCatalog = useCallback(async () => {
     setLoading(true)
@@ -165,6 +185,18 @@ export default function CatalogPage() {
         </div>
       )}
 
+      {expireSuccess && (
+        <div className="alert alert--success" style={{ marginTop: 'var(--space-4)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <IconCheck size={16} />
+            <span>{expireSuccess}</span>
+          </div>
+          <button type="button" className="alert-close" onClick={() => setExpireSuccess(null)} aria-label="Закрити">
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
+
       {loading && items.length === 0 ? (
         <div className="empty" style={{ minHeight: '260px' }}>
           <p>Завантаження каталогу наборів даних...</p>
@@ -181,118 +213,156 @@ export default function CatalogPage() {
         </div>
       ) : (
         <div className="catalog-grid" style={{ marginTop: 'var(--space-5)' }}>
-          {filteredItems.map((item) => (
-            <div key={item.id} className="card catalog-card">
-              <div className="catalog-card__header">
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <h3 className="catalog-card__title" style={{ wordBreak: 'break-word' }}>
-                    <Link
-                      to={`/catalog/${item.id}`}
-                      style={{ color: 'inherit', textDecoration: 'none' }}
-                      title="Відкрити картку набору"
-                    >
-                      {item.name}
-                    </Link>
-                  </h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                    <span className="caption">Власник: {item.uploaded_by}</span>
-                    {item.legal_basis_status && item.legal_basis_status !== 'none' && (
-                      <LegalBasisStatusBadge value={item.legal_basis_status} />
+          {filteredItems.map((item) => {
+            const isExpired = item.status === 'expired'
+            return (
+              <div key={item.id} className="card catalog-card">
+                <div className="catalog-card__header">
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h3 className="catalog-card__title" style={{ wordBreak: 'break-word' }}>
+                      <Link
+                        to={`/catalog/${item.id}`}
+                        style={{ color: 'inherit', textDecoration: 'none' }}
+                        title="Відкрити картку набору"
+                      >
+                        {item.name}
+                      </Link>
+                    </h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+                      <span className="caption">Власник: {item.uploaded_by}</span>
+                      {item.legal_basis_status && item.legal_basis_status !== 'none' && (
+                        <LegalBasisStatusBadge value={item.legal_basis_status} />
+                      )}
+                    </div>
+                  </div>
+                  <ClassBadge value={item.data_class as DataClass} />
+                </div>
+
+                {isExpired && (
+                  <div style={{ marginBottom: 'var(--space-3)' }}>
+                    <StatusBadge value="Expired" />
+                    {item.expired_at && (
+                      <div className="caption text-muted" style={{ marginTop: '4px' }}>
+                        Видалено: {new Date(item.expired_at).toLocaleDateString('uk-UA')}
+                      </div>
                     )}
                   </div>
-                </div>
-                <ClassBadge value={item.data_class as DataClass} />
-              </div>
+                )}
 
-              {item.description && (
-                <p
-                  style={{
-                    margin: '0 0 var(--space-3)',
-                    fontSize: '13px',
-                    color: 'var(--color-neutral)',
-                    lineHeight: 1.45,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 2,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                  }}
-                  title={item.description}
-                >
-                  {item.description}
-                </p>
-              )}
-
-              <div className="catalog-card__meta">
-                <div className="catalog-meta-item">
-                  <span className="caption">Кількість рядків</span>
-                  <strong>{item.row_count.toLocaleString('uk-UA')}</strong>
-                </div>
-                <div className="catalog-meta-item">
-                  <span className="caption">Quality Score</span>
-                  <strong
+                {item.description && (
+                  <p
                     style={{
-                      color:
-                        item.quality_score !== null && item.quality_score >= 80
-                          ? 'var(--color-success)'
-                          : item.quality_score !== null && item.quality_score >= 50
-                          ? 'var(--color-warning)'
-                          : item.quality_score !== null
-                          ? 'var(--color-danger)'
-                          : undefined,
+                      margin: '0 0 var(--space-3)',
+                      fontSize: '13px',
+                      color: 'var(--color-neutral)',
+                      lineHeight: 1.45,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
                     }}
+                    title={item.description}
                   >
-                    {item.quality_score !== null ? `${Math.round(item.quality_score)}%` : '—'}
-                  </strong>
-                </div>
-              </div>
+                    {item.description}
+                  </p>
+                )}
 
-              {item.retention_until && (
-                <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: 'var(--space-3)' }}>
-                  Зберігається до: <strong>{new Date(item.retention_until).toLocaleDateString('uk-UA')}</strong>
-                </div>
-              )}
-
-              {item.anonymization_methods && item.anonymization_methods.length > 0 && (
-                <div className="catalog-card__anonymization">
-                  <span className="caption" style={{ display: 'block', marginBottom: 'var(--space-1)' }}>
-                    Методи анонімізації:
-                  </span>
-                  <div className="anonym-tags">
-                    {item.anonymization_methods.map((m, idx) => (
-                      <span key={idx} className="anonym-tag">
-                        <code>{m.column}</code>: {m.method}
-                      </span>
-                    ))}
+                <div className="catalog-card__meta">
+                  <div className="catalog-meta-item">
+                    <span className="caption">Кількість рядків</span>
+                    <strong>{item.row_count.toLocaleString('uk-UA')}</strong>
+                  </div>
+                  <div className="catalog-meta-item">
+                    <span className="caption">Quality Score</span>
+                    <strong
+                      style={{
+                        color:
+                          item.quality_score !== null && item.quality_score >= 80
+                            ? 'var(--color-success)'
+                            : item.quality_score !== null && item.quality_score >= 50
+                            ? 'var(--color-warning)'
+                            : item.quality_score !== null
+                            ? 'var(--color-danger)'
+                            : undefined,
+                      }}
+                    >
+                      {item.quality_score !== null ? `${Math.round(item.quality_score)}%` : '—'}
+                    </strong>
                   </div>
                 </div>
-              )}
 
-              <div className="catalog-card__footer" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                <Link
-                  to={`/catalog/${item.id}`}
-                  className="btn btn--secondary btn--sm"
-                  style={{ flex: isConsumer ? 1 : 'none', width: isConsumer ? undefined : '100%', textAlign: 'center', justifyContent: 'center' }}
-                >
-                  Картка набору
-                </Link>
-                {isConsumer && (
-                  <Button
-                    variant="primary"
-                    onClick={() => openRequestModal(item)}
-                    style={{ flex: 1, padding: '6px 12px', fontSize: '13px' }}
-                  >
-                    Запросити доступ
-                  </Button>
+                {isSteward ? (
+                  <div style={{ fontSize: '13px', marginBottom: 'var(--space-3)' }}>
+                    <span className="caption" style={{ display: 'block', marginBottom: '2px' }}>
+                      Термін зберігання (retention_until):
+                    </span>
+                    <RetentionLabel retentionUntil={item.retention_until} isExpired={isExpired} />
+                  </div>
+                ) : (
+                  item.retention_until && (
+                    <div style={{ fontSize: '12px', color: 'var(--color-text-muted)', marginBottom: 'var(--space-3)' }}>
+                      Зберігається до: <strong>{new Date(item.retention_until).toLocaleDateString('uk-UA')}</strong>
+                    </div>
+                  )
                 )}
-                {isSteward && (
-                  <div className="steward-badge-note" style={{ flex: 1 }}>
-                    <IconShield size={14} />
-                    <span>Data Steward</span>
+
+                {item.anonymization_methods && item.anonymization_methods.length > 0 && (
+                  <div className="catalog-card__anonymization">
+                    <span className="caption" style={{ display: 'block', marginBottom: 'var(--space-1)' }}>
+                      Методи анонімізації:
+                    </span>
+                    <div className="anonym-tags">
+                      {item.anonymization_methods.map((m, idx) => (
+                        <span key={idx} className="anonym-tag">
+                          <code>{m.column}</code>: {m.method}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 )}
+
+                <div className="catalog-card__footer" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+                    <Link
+                      to={`/catalog/${item.id}`}
+                      className="btn btn--secondary btn--sm"
+                      style={{ flex: isConsumer ? 1 : 'none', width: isConsumer ? undefined : '100%', textAlign: 'center', justifyContent: 'center' }}
+                    >
+                      Картка набору
+                    </Link>
+                    {isConsumer && (
+                      <Button
+                        variant="primary"
+                        onClick={() => openRequestModal(item)}
+                        disabled={isExpired}
+                        style={{ flex: 1, padding: '6px 12px', fontSize: '13px' }}
+                      >
+                        {isExpired ? 'Набір видалено' : 'Запросити доступ'}
+                      </Button>
+                    )}
+                  </div>
+                  {isSteward && (
+                    <>
+                      <div className="steward-badge-note">
+                        <IconShield size={14} />
+                        <span>Перегляд метаданих Data Steward</span>
+                      </div>
+                      {!isExpired && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setExpireTarget(item)}
+                          style={{ width: '100%', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                        >
+                          <IconTrash size={14} />
+                          <span>Видалити зараз</span>
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 
@@ -414,6 +484,23 @@ export default function CatalogPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Модальне вікно дострокового видалення набору Data Steward'ом (UC-13) */}
+      {expireTarget && (
+        <ExpireDatasetModal
+          datasetId={expireTarget.id}
+          datasetName={expireTarget.name}
+          onClose={() => setExpireTarget(null)}
+          onExpired={handleExpired}
+          onAlreadyExpired={(dId) => {
+            setItems((prev) =>
+              prev.map((item) =>
+                item.id === dId ? { ...item, status: 'expired', expired_at: new Date().toISOString() } : item,
+              ),
+            )
+          }}
+        />
       )}
     </div>
   )

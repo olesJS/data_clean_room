@@ -1,15 +1,33 @@
 import { config, endpoints } from '../config'
 import { ApiError, NETWORK_ERROR, extractError, notifyUnauthorized, request } from './client'
-import { mockDatasetProfile, mockDatasets, mockPiiScan, mockPiiUpdate, mockUpload } from './mock'
+import {
+  mockDatasetProfile,
+  mockDatasets,
+  mockExpireDataset,
+  mockPiiScan,
+  mockPiiUpdate,
+  mockUpload,
+} from './mock'
 import { storage } from '../auth/storage'
 import type {
   DatasetProfileResponse,
   DatasetVersion,
+  ExpireResult,
   PiiFinding,
   PiiScanResponse,
   PiiUpdatePayload,
   UploadResult,
+  VersionStatus,
 } from './types'
+
+function normalizeVersionStatus(raw: unknown): VersionStatus {
+  const s = String(raw ?? 'uploaded').trim().toLowerCase()
+  if (s === 'published') return 'Published'
+  if (s === 'expired') return 'Expired'
+  if (s === 'needs attention' || s === 'needs_attention') return 'Needs attention'
+  if (s === 'profiled') return 'Profiled'
+  return 'Uploaded'
+}
 
 /** GET /datasets. Мапимо бекенд-відповідь на інтерфейс фронтенду DatasetVersion */
 export async function fetchDatasets(): Promise<DatasetVersion[]> {
@@ -23,12 +41,25 @@ export async function fetchDatasets(): Promise<DatasetVersion[]> {
     file_name: (item.original_filename as string) || (item.name as string) || '',
     format: ((item.file_type as string) || 'CSV').toUpperCase() as 'CSV' | 'JSON',
     data_class: ((item.data_class as string) || 'Internal') as DatasetVersion['data_class'],
-    status: ((item.status as string) || 'Uploaded') as DatasetVersion['status'],
+    status: normalizeVersionStatus(item.status),
     quality_score: (item.quality_score as number | null) ?? null,
     version_number: 1,
     parent_version_id: null,
     updated_at: (item.created_at as string) || new Date().toISOString(),
+    retention_until: (item.retention_until as string | null) ?? null,
+    published_at: (item.published_at as string | null) ?? null,
+    expired_at: (item.expired_at as string | null) ?? null,
+    expired_by: (item.expired_by as string | null) ?? null,
   }))
+}
+
+/** POST /api/datasets/:id/expire — дострокове видалення набору Data Steward'ом (UC-13). */
+export function expireDataset(datasetId: number | string): Promise<ExpireResult> {
+  if (config.useMock) return mockExpireDataset(datasetId)
+  return request<ExpireResult>(endpoints.datasetExpire(datasetId), {
+    method: 'POST',
+    body: {},
+  })
 }
 
 /** GET /api/datasets/:id/profile. Отримання результатів профілювання та Quality Score. */
