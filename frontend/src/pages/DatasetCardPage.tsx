@@ -143,6 +143,8 @@ export default function DatasetCardPage() {
   }
 
   const isExpired = card.status === 'expired'
+  const isUnpublished = card.status === 'uploaded'
+  const isProvider = role === 'DataProvider'
 
   return (
     <div className="dataset-card-page" style={{ paddingBottom: 'var(--space-8)' }}>
@@ -171,7 +173,7 @@ export default function DatasetCardPage() {
         >
           <IconClock size={20} style={{ flexShrink: 0 }} />
           <div>
-            <strong>Термін зберігання цього набору минув (expired).</strong>
+            <strong>Термін зберігання цього набору минув.</strong>
             <p style={{ margin: '2px 0 0', fontSize: '13px' }}>
               Файли набору видалено зі сховища {card.expired_at ? formatDateTime(card.expired_at) : 'після завершення терміну зберігання'}.
               Збережено метадані та історію для забезпечення простежуваності (data lineage).
@@ -204,7 +206,12 @@ export default function DatasetCardPage() {
               {isExpired ? (
                 <span className="badge badge--status badge--expired">
                   <span className="badge__dot" aria-hidden="true" />
-                  Термін минув
+                  Видалено (термін зберігання минув)
+                </span>
+              ) : isUnpublished ? (
+                <span className="badge badge--status badge--uploaded">
+                  <span className="badge__dot" aria-hidden="true" />
+                  Не опубліковано
                 </span>
               ) : (
                 <span className="badge badge--status badge--published">
@@ -214,15 +221,23 @@ export default function DatasetCardPage() {
               )}
             </div>
             <p style={{ margin: 0, color: 'var(--color-text-muted)', fontSize: '14px' }}>
-              Власник: <strong>{card.uploaded_by}</strong> · Опубліковано: {formatDate(card.published_at ?? card.created_at)}
+              Власник: <strong>{card.uploaded_by}</strong> ·{' '}
+              {isUnpublished
+                ? `Завантажено: ${formatDate(card.created_at)}`
+                : `Опубліковано: ${formatDate(card.published_at ?? card.created_at)}`}
             </p>
           </div>
 
           <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
-            {isConsumer && !isExpired && (
+            {isConsumer && card.status === 'published' && (
               <Button variant="primary" onClick={openRequestModal} style={{ padding: '10px 20px', fontSize: '15px' }}>
                 Подати запит на доступ
               </Button>
+            )}
+            {isProvider && (
+              <Link to={`/datasets/${card.id}`} className="btn btn--secondary btn--sm">
+                До профілю набору
+              </Link>
             )}
             {isSteward && (
               <div className="steward-badge-note">
@@ -591,7 +606,7 @@ export default function DatasetCardPage() {
                     <Button
                       variant="primary"
                       onClick={handleSendRequest}
-                      disabled={requestSubmitting || purposeDetails.trim().length < 5}
+                      disabled={requestSubmitting || purposeDetails.trim().length < 10}
                     >
                       {requestSubmitting ? 'Надсилання...' : 'Надіслати запит'}
                     </Button>

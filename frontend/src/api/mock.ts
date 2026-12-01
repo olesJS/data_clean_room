@@ -59,7 +59,7 @@ export async function mockDatasets(): Promise<DatasetVersion[]> {
     v(2, 101, 'Payroll 2026', 'payroll_2026_clean.csv', 'CSV', 'Confidential', 'Published', 96, 2, 1, '2026-10-19'),
     v(3, 103, 'Customers', 'customers.json', 'JSON', 'Personal', 'Needs attention', 49, 1, null, '2026-10-20'),
     v(4, 103, 'Customers', 'customers_clean.json', 'JSON', 'Confidential', 'Published', 94, 2, 3, '2026-10-21'),
-    v(5, 105, 'Store catalog', 'store_catalog.csv', 'CSV', 'Public', 'Published', 99, 1, null, '2026-10-22'),
+    v(5, 105, 'Store catalog', 'store_catalog.csv', 'CSV', 'Internal', 'Published', 99, 1, null, '2026-10-22'),
   ]
 }
 
@@ -1010,12 +1010,12 @@ export async function mockDatasetCard(datasetId: number | string): Promise<Datas
     throw new ApiError('Dataset not found.', 404)
   }
   const role = storage.getRole()
-  if (card.status === 'expired' && role === 'DataConsumer') {
+  const isOwner = role === 'DataProvider' && card.uploaded_by === (storage.getEmail() ?? 'provider@example.com')
+  const isSteward = role === 'DataSteward'
+  if (card.status !== 'published' && !isOwner && !isSteward) {
     throw new ApiError('Dataset not found.', 404)
   }
   // UC-12 AC3: Consumer і Foreign отримують лише clean
-  const isOwner = role === 'DataProvider' && card.uploaded_by === (storage.getEmail() ?? 'provider@example.com')
-  const isSteward = role === 'DataSteward'
   const versions = isOwner || isSteward ? card.versions : card.versions.filter((v) => v.kind === 'clean')
 
   return {

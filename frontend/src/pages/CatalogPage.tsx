@@ -48,17 +48,14 @@ export default function CatalogPage() {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchCatalog({
-        q: search.trim() || undefined,
-        data_class: selectedClass !== 'all' ? selectedClass : undefined,
-      })
+      const data = await fetchCatalog()
       setItems(data)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося завантажити каталог')
     } finally {
       setLoading(false)
     }
-  }, [search, selectedClass])
+  }, [])
 
   useEffect(() => {
     loadCatalog()
@@ -154,7 +151,6 @@ export default function CatalogPage() {
               aria-label="Фільтр за класом даних"
             >
               <option value="all">Усі класи даних</option>
-              <option value="Public">Public (Відкриті)</option>
               <option value="Internal">Internal (Внутрішні)</option>
               <option value="Confidential">Confidential (Конфіденційні)</option>
               <option value="Personal">Personal (Персональні)</option>

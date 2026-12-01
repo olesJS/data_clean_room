@@ -18,7 +18,7 @@ export interface User {
   role: Role
 }
 
-export type DataClass = 'Public' | 'Internal' | 'Confidential' | 'Personal'
+export type DataClass = 'Internal' | 'Confidential' | 'Personal'
 export type VersionStatus = 'Uploaded' | 'Profiled' | 'Needs attention' | 'Published' | 'Expired'
 
 export const STATUS_LABELS: Record<VersionStatus, string> = {
