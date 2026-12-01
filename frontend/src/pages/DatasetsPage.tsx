@@ -62,9 +62,14 @@ export default function DatasetsPage() {
         key: 'actions',
         header: 'Дії',
         render: (r) => (
-          <Link to={`/datasets/${r.dataset_id}`} className="btn btn--secondary btn--sm">
-            Профіль
-          </Link>
+          <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+            <Link to={`/datasets/${r.dataset_id}`} className="btn btn--secondary btn--sm">
+              Профіль
+            </Link>
+            <Link to={`/catalog/${r.dataset_id}`} className="btn btn--secondary btn--sm">
+              Картка
+            </Link>
+          </div>
         ),
       },
     ]

@@ -395,7 +395,7 @@ export default function PiiPage() {
               {scan.data_class === 'Confidential' && (
                 <p>Набір містить конфіденційну інформацію. Усі PII-колонки слід анонімізувати перед публікацією.</p>
               )}
-              {(scan.data_class === 'Public' || scan.data_class === 'Internal') && (
+              {scan.data_class === 'Internal' && (
                 <p>PII-ризики для цього набору оцінено як низькі. Перевірте знахідки нижче.</p>
               )}
             </div>
