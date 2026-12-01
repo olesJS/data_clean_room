@@ -11,6 +11,7 @@ import type {
   DatasetProfileResponse,
   DatasetVersion,
   ExchangeRequest,
+  ExpireResult,
   LegalBasis,
   LegalBasisCreatePayload,
   LoginResponse,
@@ -49,18 +50,70 @@ export async function mockMe(): Promise<User> {
   return { id: 1, email: storage.getEmail() ?? 'provider@example.com', role: storage.getRole() ?? 'DataProvider' }
 }
 
-const v = (id: number, dataset_id: number, dataset_name: string, file_name: string, format: 'CSV' | 'JSON', data_class: DatasetVersion['data_class'], status: DatasetVersion['status'], quality_score: number, version_number: number, parent_version_id: number | null, updated_at: string): DatasetVersion =>
-  ({ id, dataset_id, dataset_name, file_name, format, data_class, status, quality_score, version_number, parent_version_id, updated_at })
+const soonDate = (daysAhead: number): string => {
+  const d = new Date()
+  d.setUTCDate(d.getUTCDate() + daysAhead)
+  return d.toISOString().slice(0, 10)
+}
+
+const v = (
+  id: number,
+  dataset_id: number,
+  dataset_name: string,
+  file_name: string,
+  format: 'CSV' | 'JSON',
+  data_class: DatasetVersion['data_class'],
+  status: DatasetVersion['status'],
+  quality_score: number,
+  version_number: number,
+  parent_version_id: number | null,
+  updated_at: string,
+  extra?: Partial<DatasetVersion>,
+): DatasetVersion => ({
+  id,
+  dataset_id,
+  dataset_name,
+  file_name,
+  format,
+  data_class,
+  status,
+  quality_score,
+  version_number,
+  parent_version_id,
+  updated_at,
+  ...extra,
+})
+
+export const mockDatasetsStore: DatasetVersion[] = [
+  v(1, 101, 'Payroll 2026', 'payroll_2026.csv', 'CSV', 'Personal', 'Needs attention', 72, 1, null, '2026-10-19', {
+    retention_until: '2027-12-31',
+  }),
+  v(2, 101, 'Payroll 2026', 'payroll_2026_clean.csv', 'CSV', 'Confidential', 'Published', 96, 2, 1, '2026-10-19', {
+    retention_until: '2027-12-31',
+    published_at: '2026-11-20T12:00:00Z',
+  }),
+  v(3, 103, 'Customers', 'customers.json', 'JSON', 'Personal', 'Needs attention', 49, 1, null, '2026-10-20', {
+    retention_until: soonDate(3),
+  }),
+  v(4, 103, 'Customers', 'customers_clean.json', 'JSON', 'Confidential', 'Published', 94, 2, 3, '2026-10-21', {
+    retention_until: soonDate(3),
+    published_at: '2026-11-21T09:30:00Z',
+  }),
+  v(5, 105, 'Store catalog', 'store_catalog.csv', 'CSV', 'Internal', 'Published', 99, 1, null, '2026-10-22', {
+    retention_until: '2029-01-01',
+    published_at: '2026-11-21T15:00:00Z',
+  }),
+  v(6, 107, 'Legacy sales 2025', 'legacy_sales_2025.csv', 'CSV', 'Internal', 'Expired', 91, 1, null, '2026-11-28', {
+    retention_until: '2026-11-27',
+    published_at: '2026-10-01T08:00:00Z',
+    expired_at: '2026-11-28T00:05:00Z',
+    expired_by: 'scheduler',
+  }),
+]
 
 export async function mockDatasets(): Promise<DatasetVersion[]> {
   await delay(300)
-  return [
-    v(1, 101, 'Payroll 2026', 'payroll_2026.csv', 'CSV', 'Personal', 'Needs attention', 72, 1, null, '2026-10-19'),
-    v(2, 101, 'Payroll 2026', 'payroll_2026_clean.csv', 'CSV', 'Confidential', 'Published', 96, 2, 1, '2026-10-19'),
-    v(3, 103, 'Customers', 'customers.json', 'JSON', 'Personal', 'Needs attention', 49, 1, null, '2026-10-20'),
-    v(4, 103, 'Customers', 'customers_clean.json', 'JSON', 'Confidential', 'Published', 94, 2, 3, '2026-10-21'),
-    v(5, 105, 'Store catalog', 'store_catalog.csv', 'CSV', 'Internal', 'Published', 99, 1, null, '2026-10-22'),
-  ]
+  return mockDatasetsStore.map((item) => ({ ...item }))
 }
 
 export async function mockUpload(onProgress: (percent: number) => void): Promise<UploadResult> {
@@ -751,9 +804,10 @@ export const mockCatalogData: CatalogItem[] = [
     uploaded_by: 'provider@example.com',
     created_at: '2026-11-21T09:30:00Z',
     published_at: '2026-11-21T11:00:00Z',
-    retention_until: '2028-06-30',
+    retention_until: soonDate(3),
     legal_basis_status: 'active',
     column_count: 6,
+    status: 'published',
   },
   {
     id: 105,
@@ -769,6 +823,7 @@ export const mockCatalogData: CatalogItem[] = [
     retention_until: '2029-01-01',
     legal_basis_status: 'none',
     column_count: 8,
+    status: 'published',
   },
 ]
 
@@ -848,6 +903,19 @@ export const mockRequestsStore: ExchangeRequest[] = [
     review_comment: 'Відхилено: публікація персональних даних заборонена',
     created_at: '2026-11-20T08:00:00Z',
     reviewed_at: '2026-11-20T09:15:00Z',
+  },
+  {
+    id: 4,
+    dataset_id: 107,
+    dataset_name: 'legacy_sales_2025.csv',
+    dataset_class: 'Internal',
+    consumer_id: 2,
+    consumer_email: 'consumer@example.com',
+    purpose: 'analytics',
+    status: 'expired',
+    review_comment: 'Схвалено раніше; термін зберігання набору минув',
+    created_at: '2026-10-15T09:00:00Z',
+    reviewed_at: '2026-10-15T10:30:00Z',
   },
 ]
 
@@ -985,7 +1053,7 @@ export const mockDatasetCardsStore: Record<number, DatasetCard> = {
 
 export async function mockCatalog(params?: { q?: string; data_class?: string }): Promise<CatalogItem[]> {
   await delay(300)
-  let list = [...mockCatalogData]
+  let list = mockCatalogData.filter((d) => d.status !== 'expired')
   if (params?.q?.trim()) {
     const q = params.q.trim().toLowerCase()
     list = list.filter(
@@ -1084,6 +1152,13 @@ export async function mockApproveExchangeRequest(
     throw new ApiError('Запит не знайдено', 404)
   }
 
+  const isDatasetExpired =
+    req.status === 'expired' ||
+    mockDatasetsStore.some((d) => d.dataset_id === req.dataset_id && d.status === 'Expired')
+  if (isDatasetExpired) {
+    throw new ApiError('Cannot approve request: dataset has expired', 409)
+  }
+
   // Перевірка чинності правової підстави
   const bases = mockLegalBasesStore[req.dataset_id] ?? []
   const hasActiveBasis = bases.some(
@@ -1121,6 +1196,13 @@ export async function mockRejectExchangeRequest(
     throw new ApiError('Запит не знайдено', 404)
   }
 
+  const isDatasetExpired =
+    req.status === 'expired' ||
+    mockDatasetsStore.some((d) => d.dataset_id === req.dataset_id && d.status === 'Expired')
+  if (isDatasetExpired) {
+    throw new ApiError('Cannot reject request: dataset has expired', 409)
+  }
+
   req.status = 'rejected'
   req.review_comment = comment ?? 'Відхилено'
   req.reviewed_at = new Date().toISOString()
@@ -1135,6 +1217,14 @@ export async function mockDownloadExchangeFile(
   const req = mockRequestsStore.find((r) => r.id === id)
   if (!req) {
     throw new ApiError('Запит не знайдено', 404)
+  }
+
+  const isDatasetExpired =
+    req.status === 'expired' ||
+    req.status === 'Expired' ||
+    mockDatasetsStore.some((d) => d.dataset_id === req.dataset_id && d.status === 'Expired')
+  if (isDatasetExpired) {
+    throw new ApiError('Набір видалено після терміну зберігання', 410)
   }
 
   if (req.status !== 'approved' && req.status !== 'Approved' && req.status !== 'downloaded') {
@@ -1298,6 +1388,74 @@ export async function mockPublishDataset(
     published_by: storage.getEmail() ?? 'provider@example.com',
     retention_until: retentionUntil,
     gate,
+  }
+}
+
+// ─── Sprint 4: Mock дострокового видалення набору (UC-13, SCRUM-86) ───────────
+
+export async function mockExpireDataset(datasetId: number | string): Promise<ExpireResult> {
+  await delay(500)
+  const role = storage.getRole()
+  if (role !== 'DataSteward') {
+    throw new ApiError('Only DataSteward can expire datasets', 403)
+  }
+
+  const numId = Number(datasetId)
+  const matchingVersions = mockDatasetsStore.filter((d) => d.dataset_id === numId)
+  const catalogMatch = mockCatalogData.find((c) => c.id === numId)
+
+  if (matchingVersions.length === 0 && !catalogMatch) {
+    throw new ApiError('Dataset not found.', 404)
+  }
+
+  const alreadyExpired =
+    matchingVersions.some((d) => d.status === 'Expired') || catalogMatch?.status === 'expired'
+  if (alreadyExpired) {
+    throw new ApiError('Dataset is already expired', 409)
+  }
+
+  const isPublished =
+    matchingVersions.some((d) => d.status === 'Published') || Boolean(catalogMatch)
+  if (!isPublished) {
+    throw new ApiError('Only published datasets can be expired', 409)
+  }
+
+  const expiredAt = new Date().toISOString()
+  const expiredBy = storage.getEmail() ?? 'steward@example.com'
+
+  for (const row of matchingVersions) {
+    row.status = 'Expired'
+    row.expired_at = expiredAt
+    row.expired_by = expiredBy
+  }
+  if (catalogMatch) {
+    catalogMatch.status = 'expired'
+    catalogMatch.expired_at = expiredAt
+  }
+
+  const expiredRequests: number[] = []
+  for (const req of mockRequestsStore) {
+    if (
+      req.dataset_id === numId &&
+      ['pending', 'approved', 'downloaded', 'Requested', 'Approved', 'Downloaded'].includes(
+        String(req.status),
+      )
+    ) {
+      req.status = 'expired'
+      expiredRequests.push(req.id)
+    }
+  }
+
+  return {
+    dataset_id: numId,
+    status: 'expired',
+    expired_at: expiredAt,
+    expired_by: expiredBy,
+    deleted_versions: matchingVersions.map((ver) => ({
+      version_id: ver.id,
+      kind: ver.parent_version_id === null ? 'raw' : 'clean',
+    })),
+    expired_requests: expiredRequests,
   }
 }
 

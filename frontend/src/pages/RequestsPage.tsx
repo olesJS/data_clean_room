@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ApiError } from '../api/client'
 import { downloadExchangeFile, fetchExchangeRequests } from '../api/exchange'
 import {
   LEGAL_BASIS_PURPOSE_LABELS,
@@ -60,7 +61,8 @@ export default function RequestsPage() {
         r.status === 'Downloaded',
     ).length
     const rejected = requests.filter((r) => r.status === 'rejected' || r.status === 'Rejected').length
-    return { total, pending, approved, rejected }
+    const expired = requests.filter((r) => String(r.status).toLowerCase() === 'expired').length
+    return { total, pending, approved, rejected, expired }
   }, [requests])
 
   const handleDownload = async (req: ExchangeRequest) => {
@@ -75,10 +77,20 @@ export default function RequestsPage() {
         prev.map((r) => (r.id === req.id ? { ...r, status: 'downloaded' } : r)),
       )
     } catch (err) {
-      setDownloadError({
-        id: req.id,
-        message: err instanceof Error ? err.message : 'Помилка при завантаженні файлу',
-      })
+      if (err instanceof ApiError && err.status === 410) {
+        setRequests((prev) =>
+          prev.map((r) => (r.id === req.id ? { ...r, status: 'expired' } : r)),
+        )
+        setDownloadError({
+          id: req.id,
+          message: 'Набір видалено після терміну зберігання',
+        })
+      } else {
+        setDownloadError({
+          id: req.id,
+          message: err instanceof Error ? err.message : 'Помилка при завантаженні файлу',
+        })
+      }
     } finally {
       setDownloadingId(null)
     }
@@ -133,10 +145,13 @@ export default function RequestsPage() {
           </strong>
         </div>
         <div className="stat-card">
-          <span className="stat-card__label">Відхилено</span>
+          <span className="stat-card__label">Відхилено / Expired</span>
           <strong className="stat-card__value" style={{ color: 'var(--color-danger)' }}>
-            {stats.rejected}
+            {stats.rejected + stats.expired}
           </strong>
+          {stats.expired > 0 && (
+            <span className="caption text-muted">з них Expired: {stats.expired}</span>
+          )}
         </div>
       </div>
 
@@ -266,6 +281,16 @@ export default function RequestsPage() {
                           <span className="caption text-danger" title="Запит відхилено">
                             Відхилено
                           </span>
+                        )}
+                        {isConsumer && statusStr === 'expired' && (
+                          <Button
+                            variant="secondary"
+                            disabled
+                            title="Набір видалено після терміну зберігання"
+                          >
+                            <IconDownload size={14} />
+                            <span>Видалено (Expired)</span>
+                          </Button>
                         )}
                         {!isConsumer && (
                           <Link to="/access" className="button button--secondary button--sm">

@@ -59,6 +59,9 @@ function formatError(err: unknown): string {
       return 'Публікація ще недоступна на сервері.'
     }
     if (err.status === 409) {
+      if (err.message.toLowerCase().includes('expired')) {
+        return 'Набір видалено після терміну зберігання (Expired). Публікація та зміни недоступні.'
+      }
       return 'Набір даних вже опубліковано.'
     }
     if (err.status === 422) {
@@ -84,8 +87,11 @@ export default function PublishPage() {
   const [loading, setLoading] = useState(true)
   const [evaluatingGate, setEvaluatingGate] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [expiredBy409, setExpiredBy409] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const isExpired = dataset?.status === 'Expired' || expiredBy409
 
   // Завантаження базових даних про набір
   const loadData = useCallback(async () => {
@@ -114,6 +120,9 @@ export default function PublishPage() {
       const check = await checkPublication(datasetId, targetDate)
       setGate(check)
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
+        setExpiredBy409(true)
+      }
       setError(formatError(err))
     } finally {
       setEvaluatingGate(false)
@@ -157,6 +166,12 @@ export default function PublishPage() {
         })
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
+        setExpiredBy409(true)
+        if (dataset) {
+          setDataset({ ...dataset, status: 'Expired' })
+        }
+      }
       setError(formatError(err))
       runGateCheck()
     } finally {
@@ -167,13 +182,14 @@ export default function PublishPage() {
   // Перевірка чи ворота дозволяють публікацію
   const canPublish = useMemo(() => {
     return Boolean(
+      !isExpired &&
       gate?.allowed &&
       retentionUntil.trim().length > 0 &&
       !publishing &&
       dataset?.status !== 'Published' &&
       !publishedResult,
     )
-  }, [gate, retentionUntil, publishing, dataset, publishedResult])
+  }, [isExpired, gate, retentionUntil, publishing, dataset, publishedResult])
 
   return (
     <div className="publish-page" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)' }}>
@@ -221,6 +237,19 @@ export default function PublishPage() {
           <IconCheck size={18} />
           <div className="alert__body">
             <span>{notice}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Попередження для видаленого набору (Expired) */}
+      {isExpired && (
+        <div className="alert-banner alert-banner--danger" role="status">
+          <IconAlert size={20} style={{ flexShrink: 0 }} />
+          <div>
+            <strong>Набір даних видалено після завершення терміну зберігання.</strong>
+            <div style={{ fontSize: '13px', marginTop: '2px' }}>
+              Файли видалено{dataset?.expired_at ? ` (${formatDate(dataset.expired_at)})` : ''}, публікація та зміни недоступні.
+            </div>
           </div>
         </div>
       )}
@@ -344,6 +373,7 @@ export default function PublishPage() {
       {/* Секція 2: Правові підстави (Legal Basis Panel з #44) */}
       <LegalBasisPanel
         datasetId={datasetId}
+        isExpired={isExpired}
         onChanged={() => runGateCheck()}
       />
 
@@ -566,20 +596,26 @@ export default function PublishPage() {
 
         {/* Кнопка дії публікації */}
         <div className="card__footer" style={{ marginTop: 'var(--space-4)', display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)' }}>
-          <Button
-            variant="secondary"
-            onClick={() => runGateCheck()}
-            disabled={evaluatingGate || publishing}
-          >
-            Повторити перевірку воріт
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handlePublish}
-            disabled={!canPublish}
-          >
-            {publishing ? 'Публікація…' : 'Опублікувати набір даних'}
-          </Button>
+          {isExpired ? (
+            <StatusBadge value="Expired" />
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => runGateCheck()}
+                disabled={evaluatingGate || publishing}
+              >
+                Повторити перевірку воріт
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handlePublish}
+                disabled={!canPublish}
+              >
+                {publishing ? 'Публікація…' : 'Опублікувати набір даних'}
+              </Button>
+            </>
+          )}
         </div>
       </section>
     </div>

@@ -26,7 +26,7 @@ export const STATUS_LABELS: Record<VersionStatus, string> = {
   Profiled: 'Профільовано',
   'Needs attention': 'Потребує уваги',
   Published: 'Опубліковано',
-  Expired: 'Термін минув',
+  Expired: 'Видалено (термін зберігання минув)',
 }
 
 /**
@@ -45,6 +45,10 @@ export interface DatasetVersion {
   version_number: number
   parent_version_id: number | null
   updated_at: string
+  retention_until?: string | null
+  published_at?: string | null
+  expired_at?: string | null
+  expired_by?: string | null
 }
 
 export interface UploadResult {
@@ -278,6 +282,8 @@ export interface CatalogItem {
   retention_until?: string | null
   legal_basis_status?: LegalBasisStatus | 'none'
   column_count?: number
+  status?: 'uploaded' | 'published' | 'expired'
+  expired_at?: string | null
 }
 
 // ─── Sprint 4: Картка набору в каталозі (UC-12, SCRUM-76 / SCRUM-84) ───────────
@@ -346,20 +352,24 @@ export type ExchangeRequestStatus =
   | 'approved'
   | 'rejected'
   | 'downloaded'
+  | 'expired'
   | 'Requested'
   | 'Approved'
   | 'Rejected'
   | 'Downloaded'
+  | 'Expired'
 
 export const EXCHANGE_STATUS_LABELS: Record<string, string> = {
   pending: 'Очікує рішення',
   approved: 'Схвалено',
   rejected: 'Відхилено',
   downloaded: 'Завантажено',
+  expired: 'Expired (термін минув)',
   Requested: 'Очікує рішення',
   Approved: 'Схвалено',
   Rejected: 'Відхилено',
   Downloaded: 'Завантажено',
+  Expired: 'Expired (термін минув)',
 }
 
 export interface ExchangeRequest {
@@ -413,5 +423,16 @@ export interface PublishResult {
   published_by: string
   retention_until: string
   gate: PublicationCheck
+}
+
+// ─── Sprint 4: Видалення після терміну (UC-13, SCRUM-76 / SCRUM-86) ───────────
+
+export interface ExpireResult {
+  dataset_id: number
+  status: 'expired'
+  expired_at: string
+  expired_by: string
+  deleted_versions: { version_id: number; kind: 'raw' | 'clean' }[]
+  expired_requests: number[]
 }
 

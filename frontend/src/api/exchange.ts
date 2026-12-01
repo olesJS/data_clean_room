@@ -1,6 +1,6 @@
 import { config, endpoints } from '../config'
 import { storage } from '../auth/storage'
-import { request } from './client'
+import { ApiError, request } from './client'
 import {
   mockApproveExchangeRequest,
   mockCatalog,
@@ -169,13 +169,15 @@ export async function downloadExchangeFile(
       }
     } else if (response.status === 404) {
       detail = 'Очищену версію набору не знайдено або запит не належить користувачу.'
+    } else if (response.status === 410) {
+      detail = 'Набір видалено після терміну зберігання'
     } else if (response.status === 409) {
       detail = detail || 'Конфлікт статусу запиту або правової підстави.'
     } else if (!detail) {
       detail = `Помилка завантаження файлу (${response.status})`
     }
 
-    throw new Error(detail)
+    throw new ApiError(detail, response.status)
   }
 
   const disposition = response.headers.get('content-disposition') ?? ''
