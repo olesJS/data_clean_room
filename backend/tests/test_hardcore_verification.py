@@ -448,5 +448,7 @@ def test_hardcore_audit_trail_invariants(steward_token, client, db_session):
             "FAILURE",
             "FORBIDDEN",
             "UNAUTHORIZED",
+            # Sprint 4 contract: state conflicts (409) are audited as CONFLICT
+            "CONFLICT",
         )
         assert entry["timestamp"] is not None

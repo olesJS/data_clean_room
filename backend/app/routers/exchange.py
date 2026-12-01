@@ -35,39 +35,7 @@ class ReviewExchangeRequest(BaseModel):
     comment: Optional[str] = Field(None, max_length=500)
 
 
-@router.get("/api/catalog")
-def get_catalog(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> List[Dict[str, Any]]:
-    """Returns published datasets for Consumer catalog, excluding raw PII."""
-    datasets = (
-        db.query(Dataset)
-        .filter(Dataset.status == "published")
-        .order_by(Dataset.created_at.desc())
-        .all()
-    )
-
-    catalog_cards = []
-    for d in datasets:
-        # Load applied anonymization methods
-        methods = [
-            {"column": m.column_name, "method": m.method.value}
-            for m in d.anonymization_methods
-        ]
-        card = {
-            "id": d.id,
-            "name": d.name,
-            "data_class": d.data_class,
-            "row_count": d.row_count,
-            "quality_score": d.quality_score,
-            "anonymization_methods": methods,
-            "uploaded_by": d.uploaded_by,
-            "created_at": d.created_at.isoformat() if d.created_at else None,
-        }
-        catalog_cards.append(card)
-
-    return catalog_cards
+# GET /api/catalog lives in app/routers/catalog.py (UC-12, SCRUM-82)
 
 
 @router.post("/api/requests", status_code=status.HTTP_201_CREATED)
