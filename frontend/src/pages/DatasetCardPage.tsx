@@ -9,23 +9,25 @@ import {
   LEGAL_BASIS_PURPOSE_LABELS,
   LEGAL_BASIS_TYPE_LABELS,
   type DatasetCard,
+  type ExpireResult,
   type LegalBasisPurpose,
 } from '../api/types'
 import { useAuth } from '../auth/useAuth'
-import { ClassBadge, LegalBasisStatusBadge } from '../components/Badges'
+import { ClassBadge, LegalBasisStatusBadge, RetentionLabel } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { ExpireDatasetModal } from '../components/ExpireDatasetModal'
 import { QualityScore } from '../components/QualityScore'
 import {
   IconAlert,
   IconArrowLeft,
-  IconCalendar,
   IconCheck,
   IconClock,
   IconFileText,
   IconLayers,
   IconRefresh,
   IconShield,
+  IconTrash,
   IconX,
 } from '../components/icons'
 
@@ -46,13 +48,17 @@ function formatDateTime(iso: string | null | undefined): string {
 export default function DatasetCardPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { role } = useAuth()
+  const { role, email } = useAuth()
   const isConsumer = role === 'DataConsumer'
   const isSteward = role === 'DataSteward'
 
   const [card, setCard] = useState<DatasetCard | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+
+  // UC-13: Early Expire Modal State (DataSteward only)
+  const [expireModalOpen, setExpireModalOpen] = useState(false)
+  const [expireNotice, setExpireNotice] = useState<string | null>(null)
 
   // Request Access Modal State
   const [requestModalOpen, setRequestModalOpen] = useState(false)
@@ -144,7 +150,15 @@ export default function DatasetCardPage() {
 
   const isExpired = card.status === 'expired'
   const isUnpublished = card.status === 'uploaded'
-  const isProvider = role === 'DataProvider'
+  const isOwner = role === 'DataProvider' && Boolean(email) && card.uploaded_by === email
+
+  const handleExpired = (result: ExpireResult) => {
+    setCard((prev) =>
+      prev ? { ...prev, status: 'expired', expired_at: result.expired_at } : prev,
+    )
+    setExpireModalOpen(false)
+    setExpireNotice('Файли набору видалено достроково. Метадані та аудит збережено.')
+  }
 
   return (
     <div className="dataset-card-page" style={{ paddingBottom: 'var(--space-8)' }}>
@@ -163,6 +177,19 @@ export default function DatasetCardPage() {
           <span>Оновити</span>
         </Button>
       </div>
+
+      {/* Повідомлення після дострокового видалення */}
+      {expireNotice && (
+        <div className="alert alert--success" style={{ marginBottom: 'var(--space-5)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <IconCheck size={16} />
+            <span>{expireNotice}</span>
+          </div>
+          <button type="button" className="alert-close" onClick={() => setExpireNotice(null)} aria-label="Закрити">
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Попередження про термін зберігання, що минув */}
       {isExpired && (
@@ -234,16 +261,28 @@ export default function DatasetCardPage() {
                 Подати запит на доступ
               </Button>
             )}
-            {isProvider && (
+            {isOwner && (
               <Link to={`/datasets/${card.id}`} className="btn btn--secondary btn--sm">
                 До профілю набору
               </Link>
             )}
             {isSteward && (
-              <div className="steward-badge-note">
-                <IconShield size={14} />
-                <span>Режим Data Steward (метадані)</span>
-              </div>
+              <>
+                <div className="steward-badge-note">
+                  <IconShield size={14} />
+                  <span>Режим Data Steward (метадані)</span>
+                </div>
+                {card.status === 'published' && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setExpireModalOpen(true)}
+                    style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+                  >
+                    <IconTrash size={14} />
+                    <span>Видалити зараз</span>
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -285,10 +324,9 @@ export default function DatasetCardPage() {
           </div>
           <div className="catalog-meta-item">
             <span className="caption">Термін зберігання</span>
-            <strong style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <IconCalendar size={14} style={{ color: 'var(--color-neutral)' }} />
-              <span>{card.retention_until ? formatDate(card.retention_until) : 'Не обмежено'}</span>
-            </strong>
+            <div style={{ marginTop: '4px' }}>
+              <RetentionLabel retentionUntil={card.retention_until} isExpired={isExpired} />
+            </div>
           </div>
         </div>
       </div>
@@ -616,6 +654,20 @@ export default function DatasetCardPage() {
             </div>
           </div>
         </div>
+      )}
+      {/* Модальне вікно дострокового видалення Data Steward'ом (UC-13) */}
+      {expireModalOpen && (
+        <ExpireDatasetModal
+          datasetId={card.id}
+          datasetName={card.name}
+          onClose={() => setExpireModalOpen(false)}
+          onExpired={handleExpired}
+          onAlreadyExpired={() => {
+            setCard((prev) =>
+              prev ? { ...prev, status: 'expired', expired_at: new Date().toISOString() } : prev,
+            )
+          }}
+        />
       )}
     </div>
   )
