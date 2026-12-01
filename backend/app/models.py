@@ -62,10 +62,15 @@ class Dataset(Base):
     profile_json = Column(JSON, nullable=True)
     pii_json = Column(JSON, nullable=True)
     status = Column(String(50), default="uploaded", nullable=False)
-    # Sprint 3 publication fields (SCRUM-57)
+    # Sprint 3 publication & UC-13 retention fields
+    # Valid statuses: "uploaded", "published", "expired"
     retention_until = Column(Date, nullable=True)
     published_at = Column(DateTime, nullable=True)
     published_by = Column(String(255), nullable=True)
+    # UC-13: set when the dataset moves to "expired" (UTC; "scheduler" or
+    # the DataSteward's email)
+    expired_at = Column(DateTime, nullable=True)
+    expired_by = Column(String(255), nullable=True)
 
 
 class LegalBasisType(str, enum.Enum):
@@ -226,6 +231,7 @@ class ExchangeRequestStatus(str, enum.Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     DOWNLOADED = "downloaded"
+    EXPIRED = "expired"
 
 
 class ExchangeRequest(Base):

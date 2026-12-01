@@ -15,6 +15,7 @@ from app.schemas.legal_basis import (
     LegalBasisResponse,
     LegalBasisRevoke,
 )
+from app.services.retention import ensure_dataset_not_expired
 
 router = APIRouter(tags=["legal-basis"])
 
@@ -107,12 +108,13 @@ def create_legal_basis(
         object_ref=f"dataset:{dataset_id}",
         db=db,
     )
-    _get_visible_dataset(
+    dataset = _get_visible_dataset(
         dataset_id,
         current_user,
         action="CREATE_LEGAL_BASIS",
         db=db,
     )
+    ensure_dataset_not_expired(dataset, current_user.email, "CREATE_LEGAL_BASIS", db)
 
     legal_basis_entry = LegalBasis(
         dataset_id=dataset_id,

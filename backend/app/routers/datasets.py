@@ -13,6 +13,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -30,6 +31,7 @@ from app.schemas import (
     PiiScanResponse,
     PiiUpdatePayload,
 )
+from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
 
@@ -451,6 +453,12 @@ def get_dataset_profile(
         dataset_id, current_user, db, action="GET_DATASET_PROFILE"
     )
 
+    # Expired: only what is stored in the DB; the file is gone (contract 4)
+    if dataset.profile_json is None:
+        ensure_dataset_not_expired(
+            dataset, current_user.email, "GET_DATASET_PROFILE", db
+        )
+
     if dataset.profile_json is None:
         try:
             df = _load_df_for_dataset(dataset)
@@ -497,7 +505,13 @@ def get_dataset_pii(
         dataset_id, current_user, db, action="GET_DATASET_PII"
     )
 
-    if dataset.pii_json is None or dataset.profile_json is None:
+    # Expired: serve the stored (masked) findings only, never re-read the file
+    if dataset.status == "expired" and dataset.pii_json is None:
+        ensure_dataset_not_expired(dataset, current_user.email, "GET_DATASET_PII", db)
+
+    if dataset.status != "expired" and (
+        dataset.pii_json is None or dataset.profile_json is None
+    ):
         try:
             df = _load_df_for_dataset(dataset)
             profile = profile_dataframe(df, dataset.id, dataset.name)
@@ -607,3 +621,64 @@ def update_pii_column(
     )
 
     return finding
+
+
+@router.post("/datasets/{dataset_id}/expire")
+@router.post("/api/datasets/{dataset_id}/expire")
+def manually_expire_dataset(
+    dataset_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """UC-13 AC1: DataSteward expires a published dataset ahead of time.
+
+    Contract: docs/api/contract-sprint-4-uc12-uc13.md, section 2.
+    """
+    from app.services.retention import expire_dataset
+
+    # Role is checked before the lookup, so Owner and Foreign get the same 403
+    if current_user.role != "DataSteward":
+        log_event(
+            actor=current_user.email,
+            action="ACCESS_DENIED",
+            object=request.url.path,
+            result="FORBIDDEN",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only DataSteward can expire datasets",
+        )
+
+    def _deny(code: int, result: str, detail: str):
+        log_event(
+            actor=current_user.email,
+            action="EXPIRE",
+            object=f"dataset:{dataset_id}",
+            result=result,
+            db=db,
+        )
+        raise HTTPException(status_code=code, detail=detail)
+
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+    if not dataset:
+        _deny(status.HTTP_404_NOT_FOUND, "FAILURE", "Dataset not found.")
+    if dataset.status == "expired":
+        _deny(status.HTTP_409_CONFLICT, "CONFLICT", "Dataset is already expired")
+    if dataset.status != "published":
+        _deny(
+            status.HTTP_409_CONFLICT,
+            "CONFLICT",
+            "Only published datasets can be expired",
+        )
+
+    result = expire_dataset(db, dataset, initiator=current_user.email)
+    if not result.success:
+        # DELETE / FAILURE is already audited by the service (EX1)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Storage error: dataset files were not deleted",
+        )
+
+    return result.to_response()

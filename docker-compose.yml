@@ -31,6 +31,8 @@ services:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres_password}@db:5432/${POSTGRES_DB:-app_db}
       - SECRET_KEY=${SECRET_KEY:-default_secret}
       - HMAC_KEY=${HMAC_KEY:?Set HMAC_KEY in .env (see README)}
+      - RETENTION_SCHEDULER_ENABLED=${RETENTION_SCHEDULER_ENABLED:-true}
+      - RETENTION_CHECK_INTERVAL_SECONDS=${RETENTION_CHECK_INTERVAL_SECONDS:-3600}
     depends_on:
       db:
         condition: service_healthy
