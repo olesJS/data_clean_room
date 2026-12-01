@@ -49,6 +49,10 @@ export interface DatasetVersion {
   published_at?: string | null
   expired_at?: string | null
   expired_by?: string | null
+  uploaded_by?: string
+  columns?: Record<string, string>
+  description?: string | null
+  column_semantics?: Record<string, string> | null
 }
 
 export interface UploadResult {
@@ -345,6 +349,12 @@ export interface DatasetCard {
 export interface DatasetMetadataUpdate {
   description?: string | null
   column_semantics?: Record<string, string> | null
+}
+
+export interface DatasetMetadataResponse {
+  id: number
+  description: string | null
+  column_semantics: Record<string, string> | null
 }
 
 export type ExchangeRequestStatus =
