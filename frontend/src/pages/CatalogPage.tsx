@@ -61,7 +61,7 @@ export default function CatalogPage() {
       ),
     )
     setExpireTarget(null)
-    setExpireSuccess(`Набір «${expiredName}» достроково видалено (статус Expired).`)
+    setExpireSuccess(`Набір «${expiredName}» достроково видалено.`)
   }
 
   const loadCatalog = useCallback(async () => {

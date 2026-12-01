@@ -88,7 +88,7 @@ export default function ProfilePage() {
         : prev,
     )
     setShowExpireModal(false)
-    setExpireNotice('Файли набору видалено достроково (статус Expired). Метадані та аудит збережено.')
+    setExpireNotice('Файли набору видалено достроково. Метадані та аудит збережено.')
   }
 
   useEffect(() => {

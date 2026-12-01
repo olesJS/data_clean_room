@@ -99,7 +99,7 @@ function formatError(err: unknown): string {
     }
     if (err.status === 409) {
       if (err.message.toLowerCase().includes('expired')) {
-        return 'Набір видалено після завершення терміну зберігання (Expired) — анонімізація недоступна.'
+        return 'Набір видалено після завершення терміну зберігання — анонімізація недоступна.'
       }
       return err.message || 'Конфлікт стану набору (409).'
     }

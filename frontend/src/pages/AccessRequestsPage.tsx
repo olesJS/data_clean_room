@@ -33,7 +33,7 @@ function format409Reason(message: string): string {
     lower.includes('dataset is expired') ||
     lower.includes('status expired')
   ) {
-    return 'Набір даних видалено після завершення терміну зберігання (Expired) — дія неможлива.'
+    return 'Набір даних видалено після завершення терміну зберігання — дія неможлива.'
   }
   if (lower.includes('revoked')) {
     return 'Згоду субʼєкта даних відкликано — схвалення неможливе (UC-12).'
@@ -324,7 +324,7 @@ export default function AccessRequestsPage() {
                 className={`tab-pill ${statusFilter === 'expired' ? 'tab-pill--active' : ''}`}
                 onClick={() => setStatusFilter('expired')}
               >
-                Expired ({expiredCount})
+                Видалені ({expiredCount})
               </button>
             </div>
           </div>
@@ -411,7 +411,7 @@ export default function AccessRequestsPage() {
                           <td style={{ textAlign: 'right' }}>
                             {isExpiredReq ? (
                               <span className="caption text-muted" title="Набір видалено після терміну зберігання; схвалення й відхилення неможливі">
-                                Видалено (Expired)
+                                Видалено
                               </span>
                             ) : isPending ? (
                               isProvider ? (

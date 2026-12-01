@@ -36,7 +36,7 @@ function formatExpireError(err: unknown): { message: string; alreadyExpired: boo
     if (err.status === 409) {
       if (raw.includes('already expired')) {
         return {
-          message: 'Цей набір уже видалено (статус Expired).',
+          message: 'Цей набір уже видалено після терміну зберігання.',
           alreadyExpired: true,
         }
       }
@@ -124,7 +124,7 @@ export function ExpireDatasetModal({
               <ul style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
                 <li>Файли сирої (<code>raw</code>) та очищеної (<code>clean</code>) версій буде видалено безповоротно.</li>
                 <li>Метадані набору, структура колонок, правові підстави та журнал аудиту залишаться в системі.</li>
-                <li>Усі відкриті та схвалені запити на доступ перейдуть у статус <strong>Expired</strong>.</li>
+                <li>Усі відкриті та схвалені запити на доступ перейдуть у статус <strong>«Видалено»</strong>.</li>
               </ul>
             </div>
           </div>

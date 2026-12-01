@@ -364,12 +364,12 @@ export const EXCHANGE_STATUS_LABELS: Record<string, string> = {
   approved: 'Схвалено',
   rejected: 'Відхилено',
   downloaded: 'Завантажено',
-  expired: 'Expired (термін минув)',
+  expired: 'Видалено (термін зберігання минув)',
   Requested: 'Очікує рішення',
   Approved: 'Схвалено',
   Rejected: 'Відхилено',
   Downloaded: 'Завантажено',
-  Expired: 'Expired (термін минув)',
+  Expired: 'Видалено (термін зберігання минув)',
 }
 
 export interface ExchangeRequest {

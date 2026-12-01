@@ -47,7 +47,7 @@ export default function DatasetsPage() {
     markDatasetExpiredLocally(result.dataset_id, result.expired_at, result.expired_by)
     setExpireTarget(null)
     setExpireNotice(
-      `Набір «${targetName}» видалено достроково (статус Expired). Переведено запитів: ${result.expired_requests.length}.`,
+      `Набір «${targetName}» видалено достроково. Переведено запитів: ${result.expired_requests.length}.`,
     )
   }
 
@@ -166,7 +166,7 @@ export default function DatasetsPage() {
         <div className="stat"><span className="stat__label">Усього наборів</span><span className="stat__value">{stats.total}</span></div>
         <div className="stat"><span className="stat__label">Опубліковано (версії)</span><span className="stat__value stat__value--ok">{stats.published}</span></div>
         <div className="stat"><span className="stat__label">Потребують уваги (версії)</span><span className="stat__value stat__value--warn">{stats.attention}</span></div>
-        <div className="stat"><span className="stat__label">Видалено (Expired)</span><span className="stat__value">{stats.expired}</span></div>
+        <div className="stat"><span className="stat__label">Видалено</span><span className="stat__value">{stats.expired}</span></div>
       </div>
 
       {expireNotice && (

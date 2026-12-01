@@ -127,7 +127,10 @@ export default function RequestsPage() {
       </div>
 
       {/* Статистичні картки */}
-      <div className="stats stats--4cols" style={{ marginTop: 'var(--space-4)' }}>
+      <div
+        className="stats"
+        style={{ marginTop: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}
+      >
         <div className="stat-card">
           <span className="stat-card__label">Всього запитів</span>
           <strong className="stat-card__value">{stats.total}</strong>
@@ -145,13 +148,16 @@ export default function RequestsPage() {
           </strong>
         </div>
         <div className="stat-card">
-          <span className="stat-card__label">Відхилено / Expired</span>
+          <span className="stat-card__label">Відхилено</span>
           <strong className="stat-card__value" style={{ color: 'var(--color-danger)' }}>
-            {stats.rejected + stats.expired}
+            {stats.rejected}
           </strong>
-          {stats.expired > 0 && (
-            <span className="caption text-muted">з них Expired: {stats.expired}</span>
-          )}
+        </div>
+        <div className="stat-card">
+          <span className="stat-card__label">Видалено</span>
+          <strong className="stat-card__value" style={{ color: 'var(--color-text-muted)' }}>
+            {stats.expired}
+          </strong>
         </div>
       </div>
 
@@ -289,7 +295,7 @@ export default function RequestsPage() {
                             title="Набір видалено після терміну зберігання"
                           >
                             <IconDownload size={14} />
-                            <span>Видалено (Expired)</span>
+                            <span>Видалено</span>
                           </Button>
                         )}
                         {!isConsumer && (
