@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from typing import Optional
 
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.audit import log_event
@@ -48,6 +49,29 @@ EXPIRABLE_REQUEST_STATUSES = (
     ExchangeRequestStatus.APPROVED,
     ExchangeRequestStatus.DOWNLOADED,
 )
+
+
+EXPIRED_DETAIL = "Dataset is expired"
+
+
+def ensure_dataset_not_expired(
+    dataset: Dataset, actor: str, action: str, db: Session
+) -> None:
+    """409 for actions on an expired dataset (contract 4, TC-N13.6).
+
+    Call it only AFTER the endpoint's own access checks, so that roles and
+    users without access keep getting 403 / 404 and never learn the state.
+    """
+    if dataset.status != "expired":
+        return
+    log_event(
+        actor=actor,
+        action=action,
+        object=f"dataset:{dataset.id}",
+        result="CONFLICT",
+        db=db,
+    )
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=EXPIRED_DETAIL)
 
 
 @dataclass

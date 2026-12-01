@@ -421,3 +421,148 @@ def test_cli_entry_point_runs_one_pass(monkeypatch):
         retention, "run_retention_job", lambda: [retention.ExpireResult(1, False)]
     )
     assert retention.main() == 1
+
+
+# --- Actions on an expired dataset -> 409 (contract 4, TC-N13.6) ------------
+
+FUTURE = (date.today() + timedelta(days=365)).isoformat()
+LEGAL_BASIS_BODY = {
+    "type": "consent",
+    "document_ref": "DOC-EXPIRED",
+    "date": date.today().isoformat(),
+    "purpose": "analytics",
+    "valid_until": FUTURE,
+}
+
+# (method, path suffix, body, audit action)
+OWNER_BLOCKED = [
+    ("POST", "anonymize/preview", {"columns": {"name": "mask"}}, "ANONYMIZE_PREVIEW"),
+    ("POST", "anonymize", {"columns": {"name": "mask"}}, "ANONYMIZE"),
+    ("GET", "publish/check", None, "PUBLISH_CHECK"),
+    ("POST", "publish", {"retention_until": FUTURE}, "PUBLISH"),
+    ("POST", "legal-basis", LEGAL_BASIS_BODY, "CREATE_LEGAL_BASIS"),
+    ("GET", "quality-violations", None, "ACCESS_DENIED"),
+]
+STEWARD_BLOCKED = [
+    c for c in OWNER_BLOCKED if c[1] in ("legal-basis", "quality-violations")
+]
+
+
+def _call(client, method, url, body, token):
+    headers = {"Authorization": f"Bearer {token}"}
+    if method == "GET":
+        return client.get(url, headers=headers)
+    return client.request(method, url, json=body, headers=headers)
+
+
+def _expired_dataset(db_session, tmp_path, **kwargs):
+    ds, _, _ = _create_dataset(db_session, tmp_path, status="expired", **kwargs)
+    return ds
+
+
+def _conflicts(db_session, ds, action):
+    return (
+        db_session.query(AuditLog)
+        .filter_by(action=action, object=f"dataset:{ds.id}", result="CONFLICT")
+        .count()
+    )
+
+
+@pytest.mark.parametrize(
+    "method,suffix,body,action", OWNER_BLOCKED, ids=[c[1] for c in OWNER_BLOCKED]
+)
+def test_owner_actions_on_expired_dataset_409(
+    client, db_session, tmp_path, provider_token, method, suffix, body, action
+):
+    ds = _expired_dataset(db_session, tmp_path)
+
+    res = _call(client, method, f"/api/datasets/{ds.id}/{suffix}", body, provider_token)
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Dataset is expired"
+    assert _conflicts(db_session, ds, action) == 1
+
+
+@pytest.mark.parametrize(
+    "method,suffix,body,action", STEWARD_BLOCKED, ids=[c[1] for c in STEWARD_BLOCKED]
+)
+def test_steward_actions_on_expired_dataset_409(
+    client, db_session, tmp_path, steward_token, method, suffix, body, action
+):
+    ds = _expired_dataset(db_session, tmp_path)
+
+    res = _call(client, method, f"/api/datasets/{ds.id}/{suffix}", body, steward_token)
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Dataset is expired"
+    assert _conflicts(db_session, ds, action) == 1
+
+
+def test_access_checks_come_before_expired_check(
+    client, db_session, tmp_path, consumer_token, steward_token
+):
+    """Roles without access keep 403 / 404 and never learn the dataset state."""
+    from app.auth import create_access_token, hash_password
+
+    ds = _expired_dataset(db_session, tmp_path)
+    other = User(
+        email="retention-foreign@example.com",
+        hashed_password=hash_password("x"),
+        role="DataProvider",
+    )
+    db_session.add(other)
+    db_session.commit()
+    foreign_token = create_access_token({"sub": other.email})
+    url = f"/api/datasets/{ds.id}/anonymize/preview"
+    body = {"columns": {"name": "mask"}}
+
+    assert _call(client, "POST", url, body, consumer_token).status_code == 403
+    assert _call(client, "POST", url, body, steward_token).status_code == 403
+    assert _call(client, "POST", url, body, foreign_token).status_code == 404
+    assert (
+        _call(
+            client,
+            "GET",
+            f"/api/datasets/{ds.id}/quality-violations",
+            None,
+            consumer_token,
+        ).status_code
+        == 403
+    )
+    assert _conflicts(db_session, ds, "ANONYMIZE_PREVIEW") == 0
+    assert _conflicts(db_session, ds, "ACCESS_DENIED") == 0
+
+
+@pytest.mark.parametrize("suffix", ["profile", "pii"])
+def test_profile_and_pii_stored_before_expiry_still_served(
+    client, db_session, tmp_path, provider_token, steward_token, suffix
+):
+    ds, _, _ = _create_dataset(db_session, tmp_path)
+    url = f"/api/datasets/{ds.id}/{suffix}"
+    before = client.get(url, headers={"Authorization": f"Bearer {provider_token}"})
+    assert before.status_code == 200
+
+    expire_dataset(db_session, ds)
+
+    for token in (provider_token, steward_token):
+        after = client.get(url, headers={"Authorization": f"Bearer {token}"})
+        assert after.status_code == 200
+        assert after.json() == before.json()
+
+
+@pytest.mark.parametrize(
+    "suffix,action", [("profile", "GET_DATASET_PROFILE"), ("pii", "GET_DATASET_PII")]
+)
+def test_profile_and_pii_without_stored_data_409(
+    client, db_session, tmp_path, provider_token, suffix, action
+):
+    ds = _expired_dataset(db_session, tmp_path)  # profile_json / pii_json are None
+
+    res = client.get(
+        f"/api/datasets/{ds.id}/{suffix}",
+        headers={"Authorization": f"Bearer {provider_token}"},
+    )
+
+    assert res.status_code == 409
+    assert res.json()["detail"] == "Dataset is expired"
+    assert _conflicts(db_session, ds, action) == 1

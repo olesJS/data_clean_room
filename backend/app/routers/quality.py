@@ -11,6 +11,7 @@ from app.database import get_db
 from app.models import Dataset, User
 from app.services.quality_engine import parse_yaml_rules, validate_dataframe
 from app.services.quality_rules_resolver import get_rules_path_for_dataset
+from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
 
@@ -125,6 +126,9 @@ def get_dataset_quality_violations(
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     dataset = _check_dataset_access(dataset_id, current_user, request, db)
+    # Violations are computed from the file, which is gone for expired datasets.
+    # Audit action as for the other denials of this endpoint (contract 4).
+    ensure_dataset_not_expired(dataset, current_user.email, "ACCESS_DENIED", db)
     rules_path = get_rules_path_for_dataset(dataset)
 
     # Load dataset file

@@ -31,6 +31,7 @@ from app.schemas import (
     PiiScanResponse,
     PiiUpdatePayload,
 )
+from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
 
@@ -452,6 +453,12 @@ def get_dataset_profile(
         dataset_id, current_user, db, action="GET_DATASET_PROFILE"
     )
 
+    # Expired: only what is stored in the DB; the file is gone (contract 4)
+    if dataset.profile_json is None:
+        ensure_dataset_not_expired(
+            dataset, current_user.email, "GET_DATASET_PROFILE", db
+        )
+
     if dataset.profile_json is None:
         try:
             df = _load_df_for_dataset(dataset)
@@ -498,7 +505,13 @@ def get_dataset_pii(
         dataset_id, current_user, db, action="GET_DATASET_PII"
     )
 
-    if dataset.pii_json is None or dataset.profile_json is None:
+    # Expired: serve the stored (masked) findings only, never re-read the file
+    if dataset.status == "expired" and dataset.pii_json is None:
+        ensure_dataset_not_expired(dataset, current_user.email, "GET_DATASET_PII", db)
+
+    if dataset.status != "expired" and (
+        dataset.pii_json is None or dataset.profile_json is None
+    ):
         try:
             df = _load_df_for_dataset(dataset)
             profile = profile_dataframe(df, dataset.id, dataset.name)
