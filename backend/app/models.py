@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
 )
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import relationship
@@ -71,6 +72,9 @@ class Dataset(Base):
     # the DataSteward's email)
     expired_at = Column(DateTime, nullable=True)
     expired_by = Column(String(255), nullable=True)
+    # UC-12 (SCRUM-82): catalog card metadata, edited by the owner
+    description = Column(Text, nullable=True)
+    column_semantics = Column(JSON, nullable=True)  # {column_name: description}
 
 
 class LegalBasisType(str, enum.Enum):
@@ -150,6 +154,15 @@ class LegalBasis(Base):
         if self.valid_until is not None and self.valid_until < date.today():
             return False
         return True
+
+    @property
+    def status(self) -> str:
+        """Display status: revoked -> expired -> active (contract 6.3)."""
+        if self.revoked_at is not None:
+            return "revoked"
+        if self.valid_until is not None and self.valid_until < date.today():
+            return "expired"
+        return "active"
 
 
 class DatasetVersionKind(str, enum.Enum):
