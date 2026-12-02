@@ -1,7 +1,6 @@
 import logging
 from typing import Any, Dict, List
 
-import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -9,6 +8,7 @@ from app.audit import log_event
 from app.auth import get_current_user
 from app.database import get_db
 from app.models import Dataset, User
+from app.services.dataset_loader import read_dataset_file
 from app.services.quality_engine import parse_yaml_rules, validate_dataframe
 from app.services.quality_rules_resolver import get_rules_path_for_dataset
 from app.services.retention import ensure_dataset_not_expired
@@ -139,16 +139,7 @@ def get_dataset_quality_violations(
         )
 
     try:
-        if dataset.file_type == "csv":
-            # Read string columns carefully
-            df = pd.read_csv(
-                dataset.file_path,
-                dtype={"ipn": str, "tax_id": str, "edrpou": str},
-            )
-        elif dataset.file_type == "json":
-            df = pd.read_json(dataset.file_path)
-        else:
-            df = pd.read_csv(dataset.file_path)
+        df = read_dataset_file(dataset.file_path, dataset.file_type)
     except Exception as exc:
         logger.exception("Failed to read dataset file: %s", exc)
         raise HTTPException(

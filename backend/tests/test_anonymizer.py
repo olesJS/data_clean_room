@@ -10,10 +10,12 @@ from app.models import (
     DatasetVersionKind,
 )
 from app.services.anonymizer import (
+    apply_anonymization,
     generalize_val,
     hmac_sha256_val,
     mask_val,
 )
+from app.services.dataset_loader import read_dataset_file
 
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
@@ -24,6 +26,26 @@ def test_anonymizer_mask_val():
     assert mask_val("2938475610") == "******5610"
     assert mask_val(None) is None
     assert mask_val("") == ""
+
+
+def test_mask_phone_from_json_keeps_plus_prefix():
+    df = read_dataset_file(str(DATA_DIR / "customers.json"), "json")
+    cleaned = apply_anonymization(df, {"phone": "mask"})
+
+    assert df["phone"].iloc[0] == "+380919420963"
+    assert cleaned["phone"].iloc[0] == "+380*****63"
+    # Numbers stay numbers for profiling, generalization and quality rules.
+    assert df["customer_id"].dtype == "int64"
+    assert df["age"].dtype == "int64"
+
+
+def test_mask_phone_from_csv_keeps_plus_prefix(tmp_path):
+    path = tmp_path / "contacts.csv"
+    path.write_text("name;phone\nIvan;+380919420963\n", encoding="utf-8")
+    df = read_dataset_file(str(path), "csv")
+    cleaned = apply_anonymization(df, {"phone": "mask"})
+
+    assert cleaned["phone"].iloc[0] == "+380*****63"
 
 
 def test_anonymizer_generalize_val():
