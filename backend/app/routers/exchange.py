@@ -369,7 +369,12 @@ def download_clean_dataset(
             detail="Dataset expired: retention period ended, files were deleted",
         )
 
-    if req.status != ExchangeRequestStatus.APPROVED:
+    # UC-10 AC2: repeat downloads are allowed while the legal basis is valid
+    # and retention has not ended (expired is handled above with 410)
+    if req.status not in (
+        ExchangeRequestStatus.APPROVED,
+        ExchangeRequestStatus.DOWNLOADED,
+    ):
         log_event(
             actor=current_user.email,
             action="DENY",
@@ -413,9 +418,10 @@ def download_clean_dataset(
             detail="Clean version of dataset is not available yet",
         )
 
-    # Update status to DOWNLOADED per UC-10
-    req.status = ExchangeRequestStatus.DOWNLOADED
-    db.commit()
+    # Update status to DOWNLOADED per UC-10 (first download only)
+    if req.status != ExchangeRequestStatus.DOWNLOADED:
+        req.status = ExchangeRequestStatus.DOWNLOADED
+        db.commit()
 
     log_event(
         actor=current_user.email,

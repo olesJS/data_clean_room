@@ -307,7 +307,7 @@
 ### TC-N9.4 Повторне завантаження · P2 · авто · ⚠
 - **Кроки:** після TC-09.1 завантажити файл ще раз.
 - **Очікуваний результат (UC-10, AC2):** повторне завантаження дозволено, поки підстава чинна і термін зберігання не минув; кожне завантаження пишеться в аудит.
-- **Зараз у коді:** після першого завантаження статус `downloaded`, і повтор дає 403 (розділ 9, п. 2). Виправляється в SCRUM-74.
+- **Виправлено в SCRUM-74:** `download` дозволено для статусів `approved` і `downloaded` за чинної підстави; кожне завантаження — окремий `DOWNLOAD` в аудиті.
 
 ---
 
@@ -371,7 +371,7 @@
 | # | Кейс | Специфікація | Код | Рішення | Задача | Статус |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | TC-05.2, TC-N5.5, TC-N6.5 | Після публікації очищена версія не змінюється | `POST /anonymize` для опублікованого набору дозволено, clean-версія перезаписується мовчки | 409 для `anonymize` і `anonymize/preview`, аудит `CONFLICT` (ADR-002, рішення 2) | SCRUM-80 | Відкрито |
-| 2 | TC-N9.4 | UC-10, AC2: повторне завантаження дозволено, поки підстава чинна | Після першого завантаження статус `downloaded`, повтор дає 403 | Дозволити `download` для `approved` і `downloaded` (баг) | SCRUM-74 | Відкрито |
+| 2 | TC-N9.4 | UC-10, AC2: повторне завантаження дозволено, поки підстава чинна | Після першого завантаження статус `downloaded`, повтор дає 403 | Дозволити `download` для `approved` і `downloaded` (баг) | SCRUM-74 | Виправлено |
 | 3 | TC-05.2, TC-05.3, TC-09.1, TC-09.2, TC-E2E.1 | Reject-рядки в clean-версію не потрапляють (500 → 484, 1000 → 950) | Анонімізація копіює всі рядки | Відкидати reject-рядки, flag лишати (ADR-002, рішення 1) | SCRUM-79 | Відкрито |
 | 4 | TC-07.2 | Мета запиту — категорія з переліку | Вільний текст ≥ 10 символів, категорія вгадується за ключовим словом | Прийнятно для MVP, не змінюємо (ADR-002, контекст) | — | Прийнято як є |
 | 5 | TC-N7.3, TC-N8.1, TC-N8.4 | Governance 3.4: кожна відмова — в аудит | Дублікат запиту (409) і 404 на `approve` / `reject` в аудит не пишуться | `REQUEST_DATASET` / `FAILURE` для дубліката; `REQUEST_APPROVED` / `REQUEST_REJECTED` з `FAILURE` для 404 (ADR-002, рішення 3) | SCRUM-83 | Відкрито |
@@ -420,7 +420,7 @@
 | TC-N9.1 | Без схвалення | P1 | авто |  | `test_download_of_not_approved_request_is_denied` | Не виконано |  |
 | TC-N9.2 | Чужий запит | P1 | авто |  | `test_exchange_foreign_consumer_cannot_download` | Не виконано |  |
 | TC-N9.3 | Згоду відкликано | P1 | авто + вручну |  | `test_exchange_revoked_legal_basis_blocks_download` | Не виконано |  |
-| TC-N9.4 | Повторне завантаження | P2 | авто | ⚠ | `test_repeat_download_is_allowed_while_basis_is_valid` (xfail) | Не виконано | SCRUM-74 |
+| TC-N9.4 | Повторне завантаження | P2 | авто | ⚠ | `test_repeat_download_is_allowed_while_basis_is_valid` | Не виконано | SCRUM-74 |
 | TC-10.1 | Власник відкликає | P1 | авто + вручну |  | `test_owner_can_revoke_and_audit_has_no_document_ref` | Не виконано |  |
 | TC-10.2 | Steward відкликає | P1 | авто + вручну |  | `test_steward_can_revoke_via_api_alias` | Не виконано |  |
 | TC-10.3 | Договір через API | P3 | авто |  | `test_contract_basis_can_be_revoked_via_api` | Не виконано |  |
@@ -447,14 +447,13 @@
 | TC-N8.3 | `test_repeated_decision_returns_409` |
 | TC-N8.4 | `test_review_missing_request_returns_404` |
 | TC-N9.1 | `test_download_of_not_approved_request_is_denied` |
-| TC-N9.4 | `test_repeat_download_is_allowed_while_basis_is_valid` — `xfail(strict=True)`, баг **SCRUM-74** |
+| TC-N9.4 | `test_repeat_download_is_allowed_while_basis_is_valid` (SCRUM-74 виправлено) |
 | TC-09.1, TC-09.2, TC-E2E.1 крок 8 | `test_json_dataset_end_to_end_without_raw_pii` |
 
-- Разом автотестами покрито **44 з 46** кейсів. TC-N9.4 зафіксовано як відомий дефект і стане зеленим після SCRUM-74. TC-E2E.2 (UI-демо відкликання) лишається ручним прогоном перед захистом.
+- Разом автотестами покрито **44 з 46** кейсів. TC-N9.4 (дефект SCRUM-74) виправлено, `xfail` знято. TC-E2E.2 (UI-демо відкликання) лишається ручним прогоном перед захистом.
 - Що треба змінити в автотестах після задач Спринта 4 (SCRUM-90):
   - SCRUM-79: `test_json_dataset_end_to_end_without_raw_pii` чекає 1000 записів → 950; перевірити `row_count` у `test_apply_anonymize_creates_clean_version` і `test_full_publication_and_exchange_flow`;
   - SCRUM-80: новий тест для TC-N5.5;
   - SCRUM-83: перевірка `FAILURE` в аудиті для TC-N7.3, TC-N8.1 (a), TC-N8.4;
-  - SCRUM-74: зняти `xfail` з TC-N9.4;
   - SCRUM-78: перевірка маски `+380*****NN` у наскрізному тесті на `customers.json`.
 - Ролеві перевірки нових ендпоінтів Спринту 3 (п'ять ролей, включно з чужим Provider) — у `RESOURCE_MATRIX` у `test_rbac_matrix.py` (SCRUM-51), опис у `docs/testing/rbac-matrix.md`.
