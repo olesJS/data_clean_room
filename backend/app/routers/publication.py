@@ -33,6 +33,10 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["publication"])
 
+PUBLISHED_LOCKED_DETAIL = (
+    "Dataset is already published; the published version is immutable"
+)
+
 
 class AnonymizeRequest(BaseModel):
     columns: Dict[str, str]  # e.g. {"ipn": "mask", "age": "generalize"}
@@ -86,6 +90,26 @@ def _get_dataset_for_owner(
     return dataset
 
 
+def _ensure_dataset_not_published(dataset: Dataset, actor: str, db: Session) -> None:
+    """409: the published clean version is immutable (ADR-002, decision 2).
+
+    Call it only AFTER the access checks, like ensure_dataset_not_expired.
+    """
+    if dataset.status != "published":
+        return
+    log_event(
+        actor=actor,
+        action="ANONYMIZE",
+        object=f"dataset:{dataset.id}",
+        result="CONFLICT",
+        db=db,
+    )
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail=PUBLISHED_LOCKED_DETAIL,
+    )
+
+
 def _load_raw_dataframe(dataset: Dataset) -> pd.DataFrame:
     raw_version = dataset.file_path
     if not os.path.exists(raw_version):
@@ -125,6 +149,7 @@ def preview_anonymization(
 ) -> Dict[str, Any]:
     dataset = _get_dataset_for_owner(dataset_id, current_user, request, db)
     ensure_dataset_not_expired(dataset, current_user.email, "ANONYMIZE_PREVIEW", db)
+    _ensure_dataset_not_published(dataset, current_user.email, db)
     df = _load_raw_dataframe(dataset)
 
     # Validate requested columns
@@ -176,6 +201,7 @@ def apply_dataset_anonymization(
 ) -> Dict[str, Any]:
     dataset = _get_dataset_for_owner(dataset_id, current_user, request, db)
     ensure_dataset_not_expired(dataset, current_user.email, "ANONYMIZE", db)
+    _ensure_dataset_not_published(dataset, current_user.email, db)
     df = _load_raw_dataframe(dataset)
 
     # Validate requested columns

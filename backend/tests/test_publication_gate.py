@@ -771,3 +771,38 @@ def test_full_publication_and_exchange_flow(
     raw = pd.read_csv(DATA_DIR / "payroll.csv")
     assert str(raw["full_name"].iloc[0]).encode("utf-8") not in content
     assert str(raw["ipn"].iloc[0]).encode("utf-8") not in content
+
+
+@pytest.mark.parametrize("endpoint", ["anonymize/preview", "anonymize"])
+def test_anonymize_is_locked_after_publication(
+    client, db_session, tmp_path, provider_token, endpoint
+):
+    """TC-N5.5: опублікована очищена версія незмінна (ADR-002, рішення 2)."""
+    dataset = _create_dataset(db_session, tmp_path)
+    version = _add_clean_version(db_session, dataset, tmp_path)
+    _add_methods(db_session, dataset, MASK_METHODS)
+    dataset.status = "published"
+    db_session.commit()
+    clean_sha256 = version.sha256
+
+    response = client.post(
+        f"/api/datasets/{dataset.id}/{endpoint}",
+        json={"columns": HMAC_METHODS},
+        headers={"Authorization": f"Bearer {provider_token}"},
+    )
+
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"] == (
+        "Dataset is already published; the published version is immutable"
+    )
+    db_session.expire_all()
+    assert version.sha256 == clean_sha256
+    assert hashlib.sha256(Path(version.file_path).read_bytes()).hexdigest() == (
+        clean_sha256
+    )
+    methods = db_session.query(AnonymizationMethod).filter_by(dataset_id=dataset.id)
+    assert {m.column_name: m.method.value for m in methods} == MASK_METHODS
+    audit = db_session.query(AuditLog).filter_by(
+        action="ANONYMIZE", object=f"dataset:{dataset.id}", result="CONFLICT"
+    )
+    assert audit.count() >= 1
