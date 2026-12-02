@@ -454,7 +454,7 @@ def test_json_dataset_end_to_end_without_raw_pii(
 ):
     """TC-09.2 + TC-E2E.1: customers.json від завантаження до скачування.
 
-    Перевіряє: ім'я і MIME файлу, валідний JSON на 1000 записів, відсутність
+    Перевіряє: ім'я і MIME файлу, валідний JSON на 950 записів, відсутність
     сирих email/телефонів/імен у файлі та в аудиті, порядок подій аудиту.
     """
     provider = _auth(provider_token)
@@ -523,7 +523,8 @@ def test_json_dataset_end_to_end_without_raw_pii(
     assert "_clean.json" in download.headers["content-disposition"]
     assert download.headers["content-type"].startswith("application/json")
     records = json.loads(download.content.decode("utf-8"))
-    assert len(records) == len(raw_records) == 1000
+    assert len(raw_records) == 1000
+    assert len(records) == 950  # 50 reject-рядків відкинуто (ADR-002)
 
     pii_columns = ("full_name", "email", "phone")
     raw_values = {

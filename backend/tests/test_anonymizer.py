@@ -5,6 +5,7 @@ import pytest
 
 from app.models import (
     AnonymizationMethod,
+    AuditLog,
     Dataset,
     DatasetVersion,
     DatasetVersionKind,
@@ -129,7 +130,8 @@ def test_apply_anonymize_creates_clean_version(client, payroll_dataset, db_sessi
         .first()
     )
     assert clean_v is not None
-    assert clean_v.row_count == 500
+    assert clean_v.row_count == 484  # 16 reject rows dropped
+    assert res.json()["rejected_rows"] == 16
     assert len(clean_v.sha256) == 64
 
     # Check AnonymizationMethod recorded
@@ -192,3 +194,49 @@ def test_anonymize_rbac_denials(client, payroll_dataset):
         ).status_code
         == 404
     )
+
+
+@pytest.mark.parametrize(
+    "name, rejected",
+    [("Payroll reject", 1), ("Staff without rules", 0)],
+)
+def test_reject_rows_are_dropped_only_when_rules_exist(
+    client, db_session, tmp_path, name, rejected
+):
+    path = tmp_path / "data.csv"
+    path.write_text(
+        "ipn,amount_uah,payment_date\n"
+        "1111111111,-5,2026-01-01\n"  # reject: amount_uah <= 0
+        ",10,2026-01-01\n",  # flag: empty ipn, the row stays
+        encoding="utf-8",
+    )
+    ds = Dataset(
+        name=name,
+        original_filename="data.csv",
+        file_path=str(path),
+        file_size=path.stat().st_size,
+        file_type="csv",
+        columns={},
+        uploaded_by="provider@example.com",
+        row_count=2,
+    )
+    db_session.add(ds)
+    db_session.commit()
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "provider@example.com", "password": "password123"},
+    )
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    body = {"columns": {"ipn": "mask"}}
+    url = f"/api/datasets/{ds.id}/anonymize"
+
+    preview = client.post(f"{url}/preview", json=body, headers=headers).json()
+    applied = client.post(url, json=body, headers=headers).json()
+
+    assert preview["rejected_rows"] == applied["rejected_rows"] == rejected
+    assert preview["preview_rows_count"] == applied["row_count"] == 2 - rejected
+    audit = db_session.query(AuditLog).filter(
+        AuditLog.action == "ANONYMIZE",
+        AuditLog.object == f"dataset:{ds.id}:rejected_rows:{rejected}",
+    )
+    assert audit.count() >= 1
