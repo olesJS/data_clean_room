@@ -35,39 +35,7 @@ class ReviewExchangeRequest(BaseModel):
     comment: Optional[str] = Field(None, max_length=500)
 
 
-@router.get("/api/catalog")
-def get_catalog(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> List[Dict[str, Any]]:
-    """Returns published datasets for Consumer catalog, excluding raw PII."""
-    datasets = (
-        db.query(Dataset)
-        .filter(Dataset.status == "published")
-        .order_by(Dataset.created_at.desc())
-        .all()
-    )
-
-    catalog_cards = []
-    for d in datasets:
-        # Load applied anonymization methods
-        methods = [
-            {"column": m.column_name, "method": m.method.value}
-            for m in d.anonymization_methods
-        ]
-        card = {
-            "id": d.id,
-            "name": d.name,
-            "data_class": d.data_class,
-            "row_count": d.row_count,
-            "quality_score": d.quality_score,
-            "anonymization_methods": methods,
-            "uploaded_by": d.uploaded_by,
-            "created_at": d.created_at.isoformat() if d.created_at else None,
-        }
-        catalog_cards.append(card)
-
-    return catalog_cards
+# GET /api/catalog lives in app/routers/catalog.py (UC-12, SCRUM-82)
 
 
 @router.post("/api/requests", status_code=status.HTTP_201_CREATED)
@@ -232,6 +200,19 @@ def approve_exchange_request(
             detail=f"Request {request_id} not found",
         )
 
+    if req.dataset.status == "expired":
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}",
+            result="FAILURE",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot approve request: dataset has expired",
+        )
+
     if req.status != ExchangeRequestStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -305,6 +286,19 @@ def reject_exchange_request(
             detail=f"Request {request_id} not found",
         )
 
+    if req.dataset.status == "expired":
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}",
+            result="FAILURE",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot reject request: dataset has expired",
+        )
+
     if req.status != ExchangeRequestStatus.PENDING:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -356,6 +350,23 @@ def download_clean_dataset(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Request {request_id} not found",
+        )
+
+    # UC-13 EX3 (contract 4): files are gone for good -> 410, not 403, so the UI
+    # can tell "deleted after retention" apart from a legal-basis denial
+    if req.status == ExchangeRequestStatus.EXPIRED or (
+        req.dataset and req.dataset.status == "expired"
+    ):
+        log_event(
+            actor=current_user.email,
+            action="DENY",
+            object=f"request:{req.id}:expired",
+            result="FAILURE",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Dataset expired: retention period ended, files were deleted",
         )
 
     if req.status != ExchangeRequestStatus.APPROVED:

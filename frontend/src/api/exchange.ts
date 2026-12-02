@@ -1,11 +1,12 @@
 import { config, endpoints } from '../config'
 import { storage } from '../auth/storage'
-import { request } from './client'
+import { ApiError, request } from './client'
 import {
   mockApproveExchangeRequest,
   mockCatalog,
   mockCreateExchangeRequest,
   mockCreateLegalBasis,
+  mockDatasetCard,
   mockDownloadExchangeFile,
   mockExchangeRequests,
   mockLegalBasis,
@@ -15,6 +16,7 @@ import {
 import type {
   CatalogItem,
   CreateExchangeRequestPayload,
+  DatasetCard,
   ExchangeRequest,
   LegalBasis,
   LegalBasisCreatePayload,
@@ -22,14 +24,28 @@ import type {
 } from './types'
 
 /**
- * Отримати список опублікованих наборів даних для Каталогу (UC-08).
- * Доступно для Data Consumer та Data Steward.
+ * Отримати список опублікованих наборів даних для Каталогу (UC-08, UC-12).
+ * Доступно для Data Consumer, Data Steward та Data Provider.
  */
-export async function fetchCatalog(): Promise<CatalogItem[]> {
+export async function fetchCatalog(params?: { q?: string; data_class?: string }): Promise<CatalogItem[]> {
   if (config.useMock) {
-    return mockCatalog()
+    return mockCatalog(params)
   }
-  return request<CatalogItem[]>(endpoints.catalog)
+  const query = new URLSearchParams()
+  if (params?.q?.trim()) query.set('q', params.q.trim())
+  if (params?.data_class && params.data_class !== 'all') query.set('data_class', params.data_class)
+  const qs = query.toString()
+  return request<CatalogItem[]>(qs ? `${endpoints.catalog}?${qs}` : endpoints.catalog)
+}
+
+/**
+ * Отримати детальну картку набору даних у каталозі (UC-12, SCRUM-76 / SCRUM-82).
+ */
+export async function fetchDatasetCard(id: number | string): Promise<DatasetCard> {
+  if (config.useMock) {
+    return mockDatasetCard(id)
+  }
+  return request<DatasetCard>(endpoints.catalogItem(id))
 }
 
 /**
@@ -153,13 +169,15 @@ export async function downloadExchangeFile(
       }
     } else if (response.status === 404) {
       detail = 'Очищену версію набору не знайдено або запит не належить користувачу.'
+    } else if (response.status === 410) {
+      detail = 'Набір видалено після терміну зберігання'
     } else if (response.status === 409) {
       detail = detail || 'Конфлікт статусу запиту або правової підстави.'
     } else if (!detail) {
       detail = `Помилка завантаження файлу (${response.status})`
     }
 
-    throw new Error(detail)
+    throw new ApiError(detail, response.status)
   }
 
   const disposition = response.headers.get('content-disposition') ?? ''

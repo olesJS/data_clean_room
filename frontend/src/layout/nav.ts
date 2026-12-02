@@ -9,9 +9,10 @@ export interface NavItem {
 // Назви пунктів збігаються з макетом Figma (екран «Навігація за ролями»).
 export const NAV_ITEMS: NavItem[] = [
   { label: 'Мої набори даних', to: '/datasets', roles: ['DataProvider'] },
+  { label: 'Набори даних', to: '/datasets', roles: ['DataSteward'] },
   { label: 'Імпортувати дані', to: '/upload', roles: ['DataProvider'] },
   { label: 'Запити на доступ', to: '/access', roles: ['DataProvider', 'DataSteward'] },
-  { label: 'Каталог', to: '/catalog', roles: ['DataConsumer'] },
+  { label: 'Каталог', to: '/catalog', roles: ['DataConsumer', 'DataProvider'] },
   { label: 'Мої запити', to: '/requests', roles: ['DataConsumer', 'DataProvider'] },
   { label: 'Каталог (метадані)', to: '/catalog', roles: ['DataSteward'] },
   { label: 'Журнал аудиту', to: '/audit', roles: ['DataSteward'] },

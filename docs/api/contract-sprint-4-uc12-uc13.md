@@ -2,7 +2,7 @@
 
 - **Задача:** SCRUM-76 (епік SCRUM-9)
 - **Автор:** Дмитро Петрунів (Роль C — Архітектор)
-- **Версія:** 1.0 · 27.11.2026 · дедлайн фіксації — 29.11.2026
+- **Версія:** 1.1 · 01.12.2026 (1.0 — 27.11.2026, дедлайн фіксації — 29.11.2026); зміни — розділ 9
 - **Для кого:** Назар (SCRUM-81 — UC-13 backend, SCRUM-82 — поля картки API), Софія (SCRUM-84 — UI картки, SCRUM-85 — опис і семантика в UI, SCRUM-86 — UI для UC-13); частково SCRUM-89 (тест-кейси) і SCRUM-99 (діаграми)
 - **Джерела:** специфікації UC-12, UC-13 (`docs/requirements/UC_Specifications_DCR.docx`); [data-governance-requirements.md](../governance/data-governance-requirements.md), розділи 3.2, 3.4, 3.6; [data-dictionary.md](../governance/data-dictionary.md), розділ 1.2; ADR-002 (SCRUM-77), рішення 5; [rbac-matrix.md](../testing/rbac-matrix.md)
 
@@ -96,7 +96,7 @@
 | Що | Рішення |
 | --- | --- |
 | Де працює | **У процесі backend** (контейнер `backend`), окремого сервісу в `docker-compose.yml` немає |
-| Як запускається | `asyncio`-задача, яку стартує `lifespan` у `app/main.py`: **один запуск при старті** застосунку, далі **кожні `RETENTION_CHECK_INTERVAL_SECONDS`** (за замовчуванням `3600`). Без нових залежностей (APScheduler не потрібен) |
+| Як запускається | `BackgroundScheduler` з **APScheduler** (`app/scheduler.py`), який стартує й зупиняє `lifespan` у `app/main.py`: **один запуск при старті** застосунку (`next_run_time` = зараз), далі **кожні `RETENTION_CHECK_INTERVAL_SECONDS`** (за замовчуванням `3600`). Нова залежність `apscheduler` у `requirements.txt` (з v1.1; у v1.0 була `asyncio`-задача) |
 | Вимкнення | `RETENTION_SCHEDULER_ENABLED=false` — у тестах (`conftest.py`) і за потреби локально. За замовчуванням `true` |
 | Ручний запуск усього завдання | `docker compose exec backend python -m app.services.retention` — один прохід по всіх наборах і вихід (для демо і перевірки без очікування інтервалу) |
 | Код | Сервіс `app/services/retention.py` з однією функцією, яку викликають і планувальник, і `POST /expire`, наприклад `expire_dataset(db, dataset, initiator) -> ExpireResult` і `run_retention(db, today, initiator="scheduler") -> list[ExpireResult]` |
@@ -475,4 +475,5 @@ export interface ExpireResult {
 
 | Версія | Дата | Що змінено | Повідомлено в задачах |
 | --- | --- | --- | --- |
-| 1.0 | 27.11.2026 | Перша версія | SCRUM-81, 82, 84, 85, 86 |
+| 1.0 | 27.11.2026 | Перша версія (з правками рев'ю PR #54: 409 на `/quality-violations` для `expired`, без `Public` у `data_class`) | SCRUM-81, 82, 84, 85, 86 |
+| 1.1 | 01.12.2026 | Розділ 3: планувальник на APScheduler (`BackgroundScheduler` у процесі backend) замість `asyncio`-задачі. Поведінка, змінні середовища, вимкнення в тестах і разовий запуск не змінюються; API, коди й аудит — без змін | SCRUM-81, 86 |

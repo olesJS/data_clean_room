@@ -117,6 +117,22 @@ alembic revision --autogenerate -m "опис_змін"
 uvicorn app.main:app --reload
 ```
 
+#### Видалення після терміну зберігання (UC-13)
+
+Планувальник працює в процесі backend: перший прохід під час старту, далі кожні `RETENTION_CHECK_INTERVAL_SECONDS` секунд (за замовчуванням `3600`). Набори зі статусом `published` і `retention_until` раніше за сьогодні (UTC) переходять у `expired`: їхні файли видаляються, а метадані лишаються.
+
+| Змінна | За замовчуванням | Призначення |
+| --- | --- | --- |
+| `RETENTION_SCHEDULER_ENABLED` | `true` | `false` вимикає планувальник (у тестах вимкнено в `conftest.py`) |
+| `RETENTION_CHECK_INTERVAL_SECONDS` | `3600` | Інтервал між проходами |
+
+Один ручний прохід без очікування інтервалу (для демо й ручних тестів):
+
+```bash
+docker compose exec backend python -m app.services.retention
+# або локально: cd backend && python -m app.services.retention
+```
+
 ### Frontend (React + Vite)
 
 ```bash

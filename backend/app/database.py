@@ -36,11 +36,15 @@ def get_db():
 
 
 def init_db():
-    """Create all tables and seed initial users if in development/test."""
+    """Seed initial users if in development/test.
+
+    The schema is owned by Alembic (``alembic upgrade head``). Do NOT call
+    ``Base.metadata.create_all()`` here: tables created outside Alembic are
+    not recorded in ``alembic_version`` and make later migrations fail with
+    DuplicateTable / DuplicateColumn.
+    """
     from app import models
     from app.auth import hash_password
-
-    Base.metadata.create_all(bind=engine)
 
     env = os.getenv("ENV", "development").lower()
     seed_env = os.getenv("SEED_USERS")

@@ -13,6 +13,7 @@ from fastapi import (
     File,
     Form,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -24,12 +25,14 @@ from app.database import get_db
 from app.models import Dataset, DatasetVersion, DatasetVersionKind, User
 from app.profiler import profile_dataframe
 from app.schemas import (
+    DatasetMetadataUpdate,
     DatasetProfileResponse,
     DatasetResponse,
     PiiFinding,
     PiiScanResponse,
     PiiUpdatePayload,
 )
+from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
 
@@ -451,6 +454,12 @@ def get_dataset_profile(
         dataset_id, current_user, db, action="GET_DATASET_PROFILE"
     )
 
+    # Expired: only what is stored in the DB; the file is gone (contract 4)
+    if dataset.profile_json is None:
+        ensure_dataset_not_expired(
+            dataset, current_user.email, "GET_DATASET_PROFILE", db
+        )
+
     if dataset.profile_json is None:
         try:
             df = _load_df_for_dataset(dataset)
@@ -497,7 +506,13 @@ def get_dataset_pii(
         dataset_id, current_user, db, action="GET_DATASET_PII"
     )
 
-    if dataset.pii_json is None or dataset.profile_json is None:
+    # Expired: serve the stored (masked) findings only, never re-read the file
+    if dataset.status == "expired" and dataset.pii_json is None:
+        ensure_dataset_not_expired(dataset, current_user.email, "GET_DATASET_PII", db)
+
+    if dataset.status != "expired" and (
+        dataset.pii_json is None or dataset.profile_json is None
+    ):
         try:
             df = _load_df_for_dataset(dataset)
             profile = profile_dataframe(df, dataset.id, dataset.name)
@@ -607,3 +622,158 @@ def update_pii_column(
     )
 
     return finding
+
+
+@router.post("/datasets/{dataset_id}/expire")
+@router.post("/api/datasets/{dataset_id}/expire")
+def manually_expire_dataset(
+    dataset_id: int,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """UC-13 AC1: DataSteward expires a published dataset ahead of time.
+
+    Contract: docs/api/contract-sprint-4-uc12-uc13.md, section 2.
+    """
+    from app.services.retention import expire_dataset
+
+    # Role is checked before the lookup, so Owner and Foreign get the same 403
+    if current_user.role != "DataSteward":
+        log_event(
+            actor=current_user.email,
+            action="ACCESS_DENIED",
+            object=request.url.path,
+            result="FORBIDDEN",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only DataSteward can expire datasets",
+        )
+
+    def _deny(code: int, result: str, detail: str):
+        log_event(
+            actor=current_user.email,
+            action="EXPIRE",
+            object=f"dataset:{dataset_id}",
+            result=result,
+            db=db,
+        )
+        raise HTTPException(status_code=code, detail=detail)
+
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+    if not dataset:
+        _deny(status.HTTP_404_NOT_FOUND, "FAILURE", "Dataset not found.")
+    if dataset.status == "expired":
+        _deny(status.HTTP_409_CONFLICT, "CONFLICT", "Dataset is already expired")
+    if dataset.status != "published":
+        _deny(
+            status.HTTP_409_CONFLICT,
+            "CONFLICT",
+            "Only published datasets can be expired",
+        )
+
+    result = expire_dataset(db, dataset, initiator=current_user.email)
+    if not result.success:
+        # DELETE / FAILURE is already audited by the service (EX1)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Storage error: dataset files were not deleted",
+        )
+
+    return result.to_response()
+
+
+# ---------------------------------------------------------------------------
+# UC-12 (SCRUM-82) — catalog card metadata
+# ---------------------------------------------------------------------------
+
+DESCRIPTION_MAX_LEN = 2000
+SEMANTICS_MAX_LEN = 300
+
+
+def _unprocessable(detail: str):
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=detail)
+
+
+@router.patch("/api/datasets/{dataset_id}/metadata")
+def update_dataset_metadata(
+    dataset_id: int,
+    payload: DatasetMetadataUpdate,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Owner sets the dataset description and column semantics.
+
+    Contract: docs/api/contract-sprint-4-uc12-uc13.md, section 6.1.
+    A field that is sent replaces the stored value; null / "" / {} clears it.
+    """
+    if current_user.role != "DataProvider":
+        log_event(
+            actor=current_user.email,
+            action="ACCESS_DENIED",
+            object=request.url.path,
+            result="FORBIDDEN",
+            db=db,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: only the dataset owner can edit metadata",
+        )
+
+    def _deny(code: int, result: str, detail: str):
+        log_event(
+            actor=current_user.email,
+            action="UPDATE_METADATA",
+            object=f"dataset:{dataset_id}",
+            result=result,
+            db=db,
+        )
+        raise HTTPException(status_code=code, detail=detail)
+
+    dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+    if not dataset or dataset.uploaded_by != current_user.email:
+        _deny(status.HTTP_404_NOT_FOUND, "FAILURE", "Dataset not found.")
+    if dataset.status == "expired":
+        _deny(status.HTTP_409_CONFLICT, "CONFLICT", "Dataset is expired")
+
+    sent = payload.model_fields_set
+
+    if "description" in sent:
+        description = (payload.description or "").strip()
+        if len(description) > DESCRIPTION_MAX_LEN:
+            _unprocessable(
+                f"Description must be at most {DESCRIPTION_MAX_LEN} characters"
+            )
+        dataset.description = description or None
+
+    if "column_semantics" in sent:
+        semantics = {}
+        known_columns = set(dataset.columns or {})
+        for column, text in (payload.column_semantics or {}).items():
+            if column not in known_columns:
+                _unprocessable(f"Unknown column '{column}'")
+            text = text.strip()
+            if not 1 <= len(text) <= SEMANTICS_MAX_LEN:
+                _unprocessable(
+                    f"Semantics for column '{column}' must be "
+                    f"1-{SEMANTICS_MAX_LEN} characters"
+                )
+            semantics[column] = text
+        dataset.column_semantics = semantics or None
+
+    db.commit()
+    log_event(
+        actor=current_user.email,
+        action="UPDATE_METADATA",
+        object=f"dataset:{dataset.id}",
+        result="SUCCESS",
+        db=db,
+    )
+    return {
+        "id": dataset.id,
+        "description": dataset.description,
+        "column_semantics": dataset.column_semantics,
+    }

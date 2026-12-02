@@ -24,6 +24,7 @@ from app.models import (
 from app.schemas.publication import PublishRequest
 from app.services.anonymizer import apply_anonymization, is_column_generalizable
 from app.services.publication_gate import apply_publication, evaluate
+from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +118,7 @@ def preview_anonymization(
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     dataset = _get_dataset_for_owner(dataset_id, current_user, request, db)
+    ensure_dataset_not_expired(dataset, current_user.email, "ANONYMIZE_PREVIEW", db)
     df = _load_raw_dataframe(dataset)
 
     # Validate requested columns
@@ -165,6 +167,7 @@ def apply_dataset_anonymization(
     db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
     dataset = _get_dataset_for_owner(dataset_id, current_user, request, db)
+    ensure_dataset_not_expired(dataset, current_user.email, "ANONYMIZE", db)
     df = _load_raw_dataframe(dataset)
 
     # Validate requested columns
@@ -285,6 +288,7 @@ def check_publication(
             "Access forbidden: only DataProvider can publish datasets"
         ),
     )
+    ensure_dataset_not_expired(dataset, current_user.email, "PUBLISH_CHECK", db)
     result = evaluate(db, dataset, retention_until=retention_until)
 
     return result.as_dict()
@@ -308,6 +312,7 @@ def publish_dataset(
             "Access forbidden: only DataProvider can publish datasets"
         ),
     )
+    ensure_dataset_not_expired(dataset, current_user.email, "PUBLISH", db)
 
     if dataset.status == "published":
         log_event(

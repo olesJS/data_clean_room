@@ -59,8 +59,23 @@ class DatasetResponse(BaseModel):
     retention_until: Optional[date] = None
     published_at: Optional[datetime] = None
     published_by: Optional[str] = None
+    expired_at: Optional[datetime] = None
+    expired_by: Optional[str] = None
+    description: Optional[str] = None
+    column_semantics: Optional[Dict[str, str]] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DatasetMetadataUpdate(BaseModel):
+    """Body of PATCH /api/datasets/{id}/metadata (contract 6.1).
+
+    Types only; limits are checked in the handler so that role / ownership /
+    state errors (403 / 404 / 409) come before 422, as the contract requires.
+    """
+
+    description: Optional[str] = None
+    column_semantics: Optional[Dict[str, str]] = None
 
 
 # ---------------------------------------------------------------------------

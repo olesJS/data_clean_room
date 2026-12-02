@@ -21,6 +21,8 @@ export const endpoints = {
   datasetAnonymizePreview: (id: number | string) => `/api/datasets/${id}/anonymize/preview`,
   datasetAnonymize: (id: number | string) => `/api/datasets/${id}/anonymize`,
   catalog: '/api/catalog',
+  catalogItem: (id: number | string) => `/api/catalog/${id}`,
+  datasetMetadata: (id: number | string) => `/api/datasets/${id}/metadata`,
   requests: '/api/requests',
   requestApprove: (id: number | string) => `/api/requests/${id}/approve`,
   requestReject: (id: number | string) => `/api/requests/${id}/reject`,
@@ -29,4 +31,5 @@ export const endpoints = {
   legalBasisRevoke: (id: string) => `/api/legal-basis/${id}/revoke`,
   publishCheck: (id: number | string) => `/api/datasets/${id}/publish/check`,
   publish: (id: number | string) => `/api/datasets/${id}/publish`,
+  datasetExpire: (id: number | string) => `/api/datasets/${id}/expire`,
 }

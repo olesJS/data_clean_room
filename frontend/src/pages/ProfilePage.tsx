@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchDatasetProfile } from '../api/datasets'
-import type { ColumnDataType, DatasetProfileResponse } from '../api/types'
-import { ClassBadge } from '../components/Badges'
+import { fetchDatasetProfile, fetchDatasets } from '../api/datasets'
+import type { ColumnDataType, DatasetProfileResponse, DatasetVersion, ExpireResult } from '../api/types'
+import { useAuth } from '../auth/useAuth'
+import { ClassBadge, RetentionLabel, StatusBadge } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { ExpireDatasetModal } from '../components/ExpireDatasetModal'
 import { Histogram } from '../components/Histogram'
 import { LegalBasisPanel } from '../components/LegalBasisPanel'
 import { QualityScoreHero } from '../components/QualityScoreHero'
@@ -15,10 +17,12 @@ import {
   IconCheck,
   IconChevronDown,
   IconChevronUp,
+  IconClock,
   IconDatabase,
   IconRefresh,
   IconSearch,
   IconShield,
+  IconTrash,
 } from '../components/icons'
 
 function TypeBadge({ type }: { type: ColumnDataType }) {
@@ -40,10 +44,15 @@ function TypeBadge({ type }: { type: ColumnDataType }) {
 export default function ProfilePage() {
   const { id } = useParams<{ id: string }>()
   const datasetId = id ?? '1'
+  const { role } = useAuth()
+  const isSteward = role === 'DataSteward'
 
   const [profile, setProfile] = useState<DatasetProfileResponse | null>(null)
+  const [datasetMeta, setDatasetMeta] = useState<DatasetVersion | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [showExpireModal, setShowExpireModal] = useState(false)
+  const [expireNotice, setExpireNotice] = useState<string | null>(null)
 
   // Фільтрація та вигляд
   const [query, setQuery] = useState('')
@@ -56,14 +65,31 @@ export default function ProfilePage() {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchDatasetProfile(datasetId)
+      const [data, list] = await Promise.all([
+        fetchDatasetProfile(datasetId),
+        fetchDatasets().catch(() => [] as DatasetVersion[]),
+      ])
       setProfile(data)
+      const matched = list.find((d) => String(d.dataset_id) === String(datasetId)) ?? null
+      setDatasetMeta(matched)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося завантажити профіль набору')
     } finally {
       setLoading(false)
     }
   }, [datasetId])
+
+  const isExpired = datasetMeta?.status === 'Expired'
+
+  const handleExpired = (result: ExpireResult) => {
+    setDatasetMeta((prev) =>
+      prev
+        ? { ...prev, status: 'Expired', expired_at: result.expired_at, expired_by: result.expired_by }
+        : prev,
+    )
+    setShowExpireModal(false)
+    setExpireNotice('Файли набору видалено достроково. Метадані та аудит збережено.')
+  }
 
   useEffect(() => {
     loadProfile()
@@ -127,25 +153,67 @@ export default function ProfilePage() {
           <div className="profile-title-row">
             <h1>{profile ? profile.dataset_name : `Набір #${datasetId}`}</h1>
             {profile && <ClassBadge value={profile.data_class} />}
+            {datasetMeta && <StatusBadge value={datasetMeta.status} />}
           </div>
           <p className="subtitle">
             Звіт профілювання колонок, дефектів та показника Quality Score (UC-03)
           </p>
+          {datasetMeta?.retention_until && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px', fontSize: '13px' }}>
+              <span className="cell-muted">Термін зберігання (retention_until):</span>
+              <RetentionLabel retentionUntil={datasetMeta.retention_until} isExpired={isExpired} />
+            </div>
+          )}
         </div>
 
         <div className="profile-actions">
           <Link to={`/datasets/${datasetId}/quality`} className="btn btn--secondary">
             Правила якості
           </Link>
-          <Link to={`/datasets/${datasetId}/pii`} className="btn btn--secondary">
-            PII результати
-          </Link>
+          {!isSteward && (
+            <Link to={`/datasets/${datasetId}/pii`} className="btn btn--secondary">
+              PII результати
+            </Link>
+          )}
+          {isSteward && datasetMeta?.status === 'Published' && (
+            <Button
+              variant="secondary"
+              onClick={() => setShowExpireModal(true)}
+              style={{ color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
+            >
+              <IconTrash size={14} />
+              <span>Видалити зараз</span>
+            </Button>
+          )}
           <Button variant="secondary" onClick={loadProfile} disabled={loading}>
             <IconRefresh size={16} />
             <span>Оновити</span>
           </Button>
         </div>
       </div>
+
+      {expireNotice && (
+        <div className="alert alert--success" style={{ marginBottom: 'var(--space-4)' }}>
+          <IconCheck size={16} />
+          <div className="alert__body">
+            <span>{expireNotice}</span>
+          </div>
+        </div>
+      )}
+
+      {isExpired && (
+        <div className="alert-banner alert-banner--danger" style={{ marginBottom: 'var(--space-4)' }} role="status">
+          <IconClock size={18} style={{ flexShrink: 0 }} />
+          <div>
+            <strong>Видалено (термін зберігання минув).</strong>{' '}
+            {datasetMeta?.expired_at
+              ? `Дата видалення: ${new Date(datasetMeta.expired_at).toLocaleString('uk-UA')}. `
+              : ''}
+            {datasetMeta?.expired_by ? `Ініціатор: ${datasetMeta.expired_by}. ` : ''}
+            Фізичні файли видалено зі сховища; доступні лише збережені метадані.
+          </div>
+        </div>
+      )}
 
       {/* Помилка завантаження */}
       {error && (
@@ -560,10 +628,24 @@ export default function ProfilePage() {
           {/* Вкладка: Правова підстава та згода (UC-07, UC-12) */}
           {activeTab === 'legal-basis' && (
             <section className="legal-basis-section" style={{ marginTop: 'var(--space-4)' }}>
-              <LegalBasisPanel datasetId={datasetId} />
+              <LegalBasisPanel datasetId={datasetId} isExpired={isExpired} />
             </section>
           )}
         </>
+      )}
+
+      {showExpireModal && datasetMeta && (
+        <ExpireDatasetModal
+          datasetId={datasetMeta.dataset_id}
+          datasetName={profile?.dataset_name || datasetMeta.dataset_name || `Набір #${datasetId}`}
+          onClose={() => setShowExpireModal(false)}
+          onExpired={handleExpired}
+          onAlreadyExpired={() => {
+            setDatasetMeta((prev) =>
+              prev ? { ...prev, status: 'Expired', expired_at: new Date().toISOString() } : prev,
+            )
+          }}
+        />
       )}
     </div>
   )

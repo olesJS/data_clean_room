@@ -9,12 +9,14 @@ from app.database import engine, init_db
 from app.routers import (
     audit,
     auth,
+    catalog,
     datasets,
     exchange,
     legal_basis,
     publication,
     quality,
 )
+from app.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
@@ -23,7 +25,9 @@ async def lifespan(app: FastAPI):
         init_db()
     except Exception as exc:
         print(f"[STARTUP WARNING] Could not initialize database: {exc}")
+    start_scheduler()
     yield
+    stop_scheduler()
 
 
 app = FastAPI(title="Data Clean Room API", lifespan=lifespan)
@@ -47,6 +51,7 @@ app.include_router(datasets.router)
 app.include_router(legal_basis.router)
 app.include_router(quality.router)
 app.include_router(publication.router)
+app.include_router(catalog.router)
 app.include_router(exchange.router)
 
 
