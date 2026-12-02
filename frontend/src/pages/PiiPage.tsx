@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchPiiScan, updatePiiColumn } from '../api/datasets'
-import type { PiiFinding, PiiScanResponse, PiiType, PiiUpdatePayload } from '../api/types'
-import { ClassBadge } from '../components/Badges'
+import { fetchDatasets, fetchPiiScan, updatePiiColumn } from '../api/datasets'
+import type { DatasetVersion, PiiFinding, PiiScanResponse, PiiType, PiiUpdatePayload } from '../api/types'
+import { ClassBadge, StatusBadge } from '../components/Badges'
 import { Button } from '../components/Button'
 import { ErrorMessage } from '../components/ErrorMessage'
 import {
@@ -254,6 +254,7 @@ export default function PiiPage() {
   const datasetId = id ?? '1'
 
   const [scan, setScan] = useState<PiiScanResponse | null>(null)
+  const [datasetMeta, setDatasetMeta] = useState<DatasetVersion | null>(null)
   const [findings, setFindings] = useState<PiiFinding[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -264,15 +265,30 @@ export default function PiiPage() {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchPiiScan(datasetId)
+      const [data, list] = await Promise.all([
+        fetchPiiScan(datasetId),
+        fetchDatasets().catch(() => [] as DatasetVersion[]),
+      ])
       setScan(data)
       setFindings(data.findings)
+      const matches = list.filter(
+        (d) => String(d.dataset_id) === String(datasetId) || String(d.id) === String(datasetId),
+      )
+      const matched =
+        matches.find((d) => d.status === 'Expired') ??
+        matches.find((d) => d.status === 'Published') ??
+        matches[0] ??
+        null
+      setDatasetMeta(matched)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося завантажити результати PII-сканування')
     } finally {
       setLoading(false)
     }
   }, [datasetId])
+
+  const isAnonymizationLocked =
+    datasetMeta?.status === 'Published' || datasetMeta?.status === 'Expired'
 
   useEffect(() => {
     loadScan()
@@ -328,19 +344,22 @@ export default function PiiPage() {
           <div className="pii-title-row">
             <h1>{scan ? scan.dataset_name : `Набір #${datasetId}`}</h1>
             {scan && <ClassBadge value={scan.data_class} />}
+            {datasetMeta && <StatusBadge value={datasetMeta.status} />}
           </div>
           <p className="subtitle">
             Результати PII-сканування: виявлені персональні дані по колонках (UC-04)
           </p>
         </div>
         <div className="pii-header-actions" style={{ display: 'flex', gap: '8px' }}>
-          <Link
-            to={`/datasets/${datasetId}/anonymize`}
-            className="btn btn--primary"
-          >
-            <IconShield size={16} />
-            <span>Анонімізувати</span>
-          </Link>
+          {!isAnonymizationLocked && (
+            <Link
+              to={`/datasets/${datasetId}/anonymize`}
+              className="btn btn--primary"
+            >
+              <IconShield size={16} />
+              <span>Анонімізувати</span>
+            </Link>
+          )}
           <button
             type="button"
             className="btn btn--secondary"
@@ -537,12 +556,18 @@ export default function PiiPage() {
                 <IconCheck size={16} />
                 <div className="alert__body">
                   <span className="alert__title">Рев'ю завершено</span>
-                  <span>Усі PII-знахідки перевірено. Набір готовий до знеособлення та створення очищеної версії.</span>
+                  <span>
+                    {isAnonymizationLocked
+                      ? 'Усі PII-знахідки перевірено. Набір уже опубліковано або видалено — повторна анонімізація недоступна.'
+                      : 'Усі PII-знахідки перевірено. Набір готовий до знеособлення та створення очищеної версії.'}
+                  </span>
                 </div>
               </div>
-              <Link to={`/datasets/${datasetId}/anonymize`} className="btn btn--primary">
-                <span>Перейти до анонімізації</span>
-              </Link>
+              {!isAnonymizationLocked && (
+                <Link to={`/datasets/${datasetId}/anonymize`} className="btn btn--primary">
+                  <span>Перейти до анонімізації</span>
+                </Link>
+              )}
             </div>
           )}
         </>
