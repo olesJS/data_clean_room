@@ -23,6 +23,7 @@ from app.models import (
 )
 from app.schemas.publication import PublishRequest
 from app.services.anonymizer import apply_anonymization, is_column_generalizable
+from app.services.dataset_loader import read_dataset_file
 from app.services.publication_gate import apply_publication, evaluate
 from app.services.retention import ensure_dataset_not_expired
 
@@ -92,15 +93,7 @@ def _load_raw_dataframe(dataset: Dataset) -> pd.DataFrame:
         )
 
     try:
-        if dataset.file_type == "csv":
-            return pd.read_csv(
-                dataset.file_path,
-                dtype={"ipn": str, "tax_id": str, "edrpou": str},
-            )
-        elif dataset.file_type == "json":
-            return pd.read_json(dataset.file_path)
-        else:
-            return pd.read_csv(dataset.file_path)
+        return read_dataset_file(dataset.file_path, dataset.file_type)
     except Exception as exc:
         logger.exception("Failed to load raw dataframe: %s", exc)
         raise HTTPException(
