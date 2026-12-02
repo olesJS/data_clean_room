@@ -25,6 +25,8 @@ from app.schemas.publication import PublishRequest
 from app.services.anonymizer import apply_anonymization, is_column_generalizable
 from app.services.dataset_loader import read_dataset_file
 from app.services.publication_gate import apply_publication, evaluate
+from app.services.quality_engine import rejected_rows_mask
+from app.services.quality_rules_resolver import get_rules_path_for_dataset
 from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
@@ -102,6 +104,17 @@ def _load_raw_dataframe(dataset: Dataset) -> pd.DataFrame:
         )
 
 
+def _drop_rejected_rows(dataset: Dataset, df: pd.DataFrame) -> pd.DataFrame:
+    """Remove rows violating 'reject' quality rules (ADR-002, decision 1).
+
+    Rows with 'flag' violations stay. A dataset without rules keeps every row.
+    """
+    rules_path = get_rules_path_for_dataset(dataset)
+    if rules_path is None:
+        return df
+    return df[~rejected_rows_mask(df, rules_path)]
+
+
 @router.post("/api/datasets/{dataset_id}/anonymize/preview")
 def preview_anonymization(
     dataset_id: int,
@@ -133,8 +146,9 @@ def preview_anonymization(
                 detail=f"Generalization is not supported for column '{col}'",
             )
 
-    # Preview first 10 rows
-    preview_df = df.head(10).copy()
+    # Preview the first 10 rows that will reach the clean version
+    kept_df = _drop_rejected_rows(dataset, df)
+    preview_df = kept_df.head(10).copy()
     anonymized_df = apply_anonymization(preview_df, payload.columns)
 
     preview_result = {}
@@ -147,6 +161,7 @@ def preview_anonymization(
     return {
         "dataset_id": dataset.id,
         "preview_rows_count": len(preview_df),
+        "rejected_rows": len(df) - len(kept_df),
         "columns": preview_result,
     }
 
@@ -182,8 +197,10 @@ def apply_dataset_anonymization(
                 detail=f"Generalization is not supported for column '{col}'",
             )
 
-    # Apply anonymization to full dataframe
-    clean_df = apply_anonymization(df, payload.columns)
+    # Drop rejected rows, then anonymize the rest
+    kept_df = _drop_rejected_rows(dataset, df)
+    rejected_rows = len(df) - len(kept_df)
+    clean_df = apply_anonymization(kept_df, payload.columns)
 
     # Save clean file to storage
     storage_dir = os.path.dirname(dataset.file_path)
@@ -249,7 +266,7 @@ def apply_dataset_anonymization(
     log_event(
         actor=current_user.email,
         action="ANONYMIZE",
-        object=f"dataset:{dataset.id}",
+        object=f"dataset:{dataset.id}:rejected_rows:{rejected_rows}",
         result="SUCCESS",
         db=db,
     )
@@ -258,6 +275,7 @@ def apply_dataset_anonymization(
         "dataset_id": dataset.id,
         "clean_sha256": clean_sha256,
         "row_count": len(clean_df),
+        "rejected_rows": rejected_rows,
         "status": "anonymized",
         "applied_columns": list(payload.columns.keys()),
     }
