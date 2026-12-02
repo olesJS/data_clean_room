@@ -365,10 +365,6 @@ def test_download_of_not_approved_request_is_denied(
     assert not _audit_since(db_session, start, action="DOWNLOAD")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SCRUM-74: повторне завантаження повертає 403 (UC-10, AC2)",
-)
 def test_repeat_download_is_allowed_while_basis_is_valid(
     client, db_session, tmp_path, consumer_token, provider_token
 ):
