@@ -24,6 +24,7 @@ import {
   IconShield,
   IconX,
 } from '../components/icons'
+import { DatasetMetadataPanel } from '../components/DatasetMetadataPanel'
 import { LegalBasisPanel } from '../components/LegalBasisPanel'
 
 // ─── Допоміжні функції дати ──────────────────────────────────────────────────
@@ -377,7 +378,21 @@ export default function PublishPage() {
         onChanged={() => runGateCheck()}
       />
 
-      {/* Секція 3: Термін зберігання (Data Retention) */}
+      {/* Секція 3: Опис набору і семантика колонок (UC-12, SCRUM-85) */}
+      <DatasetMetadataPanel
+        datasetId={datasetId}
+        dataset={dataset}
+        isExpired={isExpired}
+        onSaved={(res) => {
+          setDataset((prev) =>
+            prev
+              ? { ...prev, description: res.description, column_semantics: res.column_semantics }
+              : prev,
+          )
+        }}
+      />
+
+      {/* Секція 4: Термін зберігання (Data Retention) */}
       <section className="card" aria-labelledby="retention-title">
         <div className="page-header">
           <h2 id="retention-title">Термін зберігання даних (Retention Period)</h2>

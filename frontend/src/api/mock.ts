@@ -8,6 +8,8 @@ import type {
   CatalogItem,
   DataClass,
   DatasetCard,
+  DatasetMetadataResponse,
+  DatasetMetadataUpdate,
   DatasetProfileResponse,
   DatasetVersion,
   ExchangeRequest,
@@ -84,30 +86,84 @@ const v = (
   ...extra,
 })
 
+const PAYROLL_COLUMNS: Record<string, string> = {
+  employee_id: 'object',
+  full_name: 'object',
+  ipn: 'object',
+  iban: 'object',
+  position: 'object',
+  department: 'object',
+  amount_uah: 'float64',
+  payment_date: 'object',
+}
+
+const CUSTOMERS_COLUMNS: Record<string, string> = {
+  customer_id: 'int64',
+  full_name: 'object',
+  email: 'object',
+  phone: 'object',
+  birth_date: 'object',
+  age: 'int64',
+  city: 'object',
+  registration_date: 'object',
+}
+
 export const mockDatasetsStore: DatasetVersion[] = [
   v(1, 101, 'Payroll 2026', 'payroll_2026.csv', 'CSV', 'Personal', 'Needs attention', 72, 1, null, '2026-10-19', {
     retention_until: '2027-12-31',
+    uploaded_by: 'provider@example.com',
+    columns: PAYROLL_COLUMNS,
+    description: 'Виплати працівникам за 2026 р. для зовнішнього аудиту',
+    column_semantics: {
+      employee_id: 'Табельний номер працівника',
+      full_name: 'ПІБ працівника',
+      ipn: 'Реєстраційний номер облікової картки платника податків',
+      amount_uah: 'Сума виплати, грн',
+    },
   }),
   v(2, 101, 'Payroll 2026', 'payroll_2026_clean.csv', 'CSV', 'Confidential', 'Published', 96, 2, 1, '2026-10-19', {
     retention_until: '2027-12-31',
     published_at: '2026-11-20T12:00:00Z',
+    uploaded_by: 'provider@example.com',
+    columns: PAYROLL_COLUMNS,
+    description: 'Виплати працівникам за 2026 р. для зовнішнього аудиту',
+    column_semantics: {
+      employee_id: 'Табельний номер працівника',
+      full_name: 'ПІБ працівника',
+      ipn: 'Реєстраційний номер облікової картки платника податків',
+      amount_uah: 'Сума виплати, грн',
+    },
   }),
   v(3, 103, 'Customers', 'customers.json', 'JSON', 'Personal', 'Needs attention', 49, 1, null, '2026-10-20', {
     retention_until: soonDate(3),
+    uploaded_by: 'provider@example.com',
+    columns: CUSTOMERS_COLUMNS,
+    description: 'Реєстр клієнтів із маскованими контактами для маркетингової аналітики',
+    column_semantics: {},
   }),
   v(4, 103, 'Customers', 'customers_clean.json', 'JSON', 'Confidential', 'Published', 94, 2, 3, '2026-10-21', {
     retention_until: soonDate(3),
     published_at: '2026-11-21T09:30:00Z',
+    uploaded_by: 'provider@example.com',
+    columns: CUSTOMERS_COLUMNS,
+    description: 'Реєстр клієнтів із маскованими контактами для маркетингової аналітики',
+    column_semantics: {},
   }),
   v(5, 105, 'Store catalog', 'store_catalog.csv', 'CSV', 'Internal', 'Published', 99, 1, null, '2026-10-22', {
     retention_until: '2029-01-01',
     published_at: '2026-11-21T15:00:00Z',
+    uploaded_by: 'provider@example.com',
+    columns: { sku: 'object', item_name: 'object', category: 'object', price_uah: 'float64', stock_quantity: 'int64' },
+    description: 'Довідник товарів та цін інтернет-магазину',
+    column_semantics: { sku: 'Артикул товару', item_name: 'Назва товару' },
   }),
   v(6, 107, 'Legacy sales 2025', 'legacy_sales_2025.csv', 'CSV', 'Internal', 'Expired', 91, 1, null, '2026-11-28', {
     retention_until: '2026-11-27',
     published_at: '2026-10-01T08:00:00Z',
     expired_at: '2026-11-28T00:05:00Z',
     expired_by: 'scheduler',
+    uploaded_by: 'provider@example.com',
+    columns: { sale_id: 'int64', total_uah: 'float64' },
   }),
 ]
 
@@ -1456,6 +1512,86 @@ export async function mockExpireDataset(datasetId: number | string): Promise<Exp
       kind: ver.parent_version_id === null ? 'raw' : 'clean',
     })),
     expired_requests: expiredRequests,
+  }
+}
+
+// ─── Sprint 4: Mock метаданих картки набору (UC-12, SCRUM-85) ─────────────────
+
+export async function mockUpdateDatasetMetadata(
+  datasetId: number | string,
+  payload: DatasetMetadataUpdate,
+): Promise<DatasetMetadataResponse> {
+  await delay(350)
+  const role = storage.getRole()
+  if (role !== 'DataProvider') {
+    throw new ApiError('Access forbidden: only the dataset owner can edit metadata', 403)
+  }
+
+  const numId = Number(datasetId)
+  const resolvedId = numId === 1 ? 101 : numId === 2 ? 103 : numId
+  const matching = mockDatasetsStore.filter((d) => d.dataset_id === resolvedId || d.id === numId)
+  if (matching.length === 0) {
+    throw new ApiError('Dataset not found.', 404)
+  }
+
+  const ownerEmail = storage.getEmail() ?? 'provider@example.com'
+  const first = matching[0]
+  if (first.uploaded_by && first.uploaded_by !== ownerEmail) {
+    throw new ApiError('Dataset not found.', 404)
+  }
+  if (matching.some((d) => d.status === 'Expired')) {
+    throw new ApiError('Dataset is expired', 409)
+  }
+
+  let nextDesc = first.description ?? null
+  if ('description' in payload) {
+    const trimmed = (payload.description ?? '').trim()
+    if (trimmed.length > 2000) {
+      throw new ApiError('Description must be at most 2000 characters', 422)
+    }
+    nextDesc = trimmed || null
+  }
+
+  let nextSemantics = first.column_semantics ?? null
+  if ('column_semantics' in payload) {
+    const known = new Set(Object.keys(first.columns ?? {}))
+    const cleaned: Record<string, string> = {}
+    for (const [col, val] of Object.entries(payload.column_semantics ?? {})) {
+      if (known.size > 0 && !known.has(col)) {
+        throw new ApiError(`Unknown column '${col}'`, 422)
+      }
+      const text = val.trim()
+      if (text.length < 1 || text.length > 300) {
+        throw new ApiError(`Semantics for column '${col}' must be 1-300 characters`, 422)
+      }
+      cleaned[col] = text
+    }
+    nextSemantics = Object.keys(cleaned).length > 0 ? cleaned : null
+  }
+
+  for (const row of matching) {
+    row.description = nextDesc
+    row.column_semantics = nextSemantics
+  }
+
+  const cat = mockCatalogData.find((c) => c.id === resolvedId)
+  if (cat) {
+    cat.description = nextDesc
+  }
+
+  const card = mockDatasetCardsStore[resolvedId]
+  if (card) {
+    card.description = nextDesc
+    card.columns = card.columns.map((c) => ({
+      ...c,
+      semantics: nextSemantics?.[c.name] ?? null,
+    }))
+  }
+
+  return {
+    id: resolvedId,
+    description: nextDesc,
+    column_semantics: nextSemantics,
   }
 }
 
