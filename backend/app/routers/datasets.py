@@ -32,6 +32,11 @@ from app.schemas import (
     PiiScanResponse,
     PiiUpdatePayload,
 )
+from app.services.dataset_loader import (
+    is_identifier_column,
+    read_csv_content,
+    read_dataset_file,
+)
 from app.services.retention import ensure_dataset_not_expired
 
 logger = logging.getLogger(__name__)
@@ -136,54 +141,8 @@ async def upload_dataset(
     file_type = ext.lstrip(".")
     try:
         if file_type == "csv":
-            # Attempt encoding detection (UTF-8, UTF-8-SIG, CP1251, Latin1)
-            text_sample = None
-            encoding_used = "utf-8"
-            for enc in ("utf-8-sig", "utf-8", "cp1251", "latin1"):
-                try:
-                    text_sample = content.decode(enc)
-                    encoding_used = enc
-                    break
-                except UnicodeDecodeError:
-                    continue
-
-            if text_sample is None:
-                raise ValueError("Unsupported encoding. Expected UTF-8 or CP1251.")
-
-            lines = text_sample.splitlines()
-            if not lines:
-                raise ValueError("CSV file is empty or has no readable columns.")
-
-            first_line = lines[0]
-            sep = ";" if first_line.count(";") > first_line.count(",") else ","
-
-            id_keywords = (
-                "ipn",
-                "tax_id",
-                "edrpou",
-                "phone",
-                "іпн",
-                "едрпоу",
-                "єдрпоу",
-                "рнокпп",
-                "табель",
-            )
-            header_cols = [
-                c.strip().strip('"').strip("'") for c in first_line.split(sep)
-            ]
-            dtype_overrides = {
-                col: str
-                for col in header_cols
-                if any(k in col.lower() for k in id_keywords)
-            }
-
             try:
-                df = pd.read_csv(
-                    io.BytesIO(content),
-                    encoding=encoding_used,
-                    sep=sep,
-                    dtype=dtype_overrides if dtype_overrides else None,
-                )
+                df = read_csv_content(content)
             except pd.errors.EmptyDataError:
                 raise ValueError("CSV file is empty or has no readable columns.")
             except Exception as e:
@@ -193,7 +152,7 @@ async def upload_dataset(
                 raise ValueError("CSV file contains header only with no data rows.")
 
             for col in df.columns:
-                if any(k in str(col).lower() for k in id_keywords):
+                if is_identifier_column(col):
                     df[col] = df[col].astype(str)
 
         elif file_type == "json":
@@ -215,7 +174,7 @@ async def upload_dataset(
                 try:
                     df = pd.DataFrame(json_data)
                 except Exception:
-                    df = pd.read_json(io.BytesIO(content))
+                    df = pd.read_json(io.BytesIO(content), dtype=False)
             else:
                 msg = "JSON must be an array of objects or an object of columns."
                 raise ValueError(msg)
@@ -367,28 +326,9 @@ def list_datasets(
 
 def _load_df_for_dataset(dataset: Dataset) -> pd.DataFrame:
     """Re-read the stored file and return a DataFrame for re-profiling."""
-    import json as _json
-
-    file_path = dataset.file_path
-    file_type = dataset.file_type.lower()
-
-    with open(file_path, "rb") as fh:
-        content = fh.read()
-
-    if file_type == "csv":
-        for enc in ("utf-8-sig", "utf-8", "cp1251", "latin1"):
-            try:
-                return pd.read_csv(io.BytesIO(content), encoding=enc)
-            except Exception:
-                continue
-        raise ValueError("Cannot decode CSV file.")
-    elif file_type == "json":
-        data = _json.loads(content.decode("utf-8"))
-        if isinstance(data, list):
-            return pd.DataFrame(data)
-        return pd.DataFrame(data)
-    else:
-        raise ValueError(f"Unsupported file type: {file_type}")
+    if dataset.file_type.lower() not in ("csv", "json"):
+        raise ValueError(f"Unsupported file type: {dataset.file_type}")
+    return read_dataset_file(dataset.file_path, dataset.file_type)
 
 
 def _get_accessible_dataset(

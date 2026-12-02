@@ -289,6 +289,34 @@ def _evaluate_condition(
     )
 
 
+def _require_column(df: pd.DataFrame, column: str, condition: str) -> None:
+    if column not in df.columns:
+        available = ", ".join(str(name) for name in df.columns)
+        raise YAMLRuleParsingError(
+            f"Column '{column}' required by rule '{condition}' was not found "
+            f"in DataFrame. Available columns: {available}."
+        )
+
+
+def rejected_rows_mask(
+    df: pd.DataFrame,
+    yaml_path: Union[str, Path, dict, list],
+) -> pd.Series:
+    """Return a mask of rows violating at least one rule with action 'reject'.
+
+    Unlike ``validate_dataframe`` the result covers every row: violating indices
+    in the report are truncated to ``MAX_VIOLATING_INDICES``.
+    """
+    mask = pd.Series(False, index=df.index)
+    for rule in parse_yaml_rules(yaml_path):
+        if rule["action"] != "reject":
+            continue
+        _require_column(df, rule["column"], rule["condition"])
+        violation_mask, _ = _evaluate_condition(df[rule["column"]], rule["condition"])
+        mask |= violation_mask
+    return mask
+
+
 def validate_dataframe(
     df: pd.DataFrame,
     yaml_path: Union[str, Path, dict, list],
@@ -346,12 +374,7 @@ def validate_dataframe(
         cond = rule["condition"]
         action = rule["action"]
 
-        if col not in df.columns:
-            available = ", ".join(str(column) for column in df.columns)
-            raise YAMLRuleParsingError(
-                f"Column '{col}' required by rule '{cond}' was not found "
-                f"in DataFrame. Available columns: {available}."
-            )
+        _require_column(df, col, cond)
 
         violation_mask, _ = _evaluate_condition(df[col], cond)
         v_count = int(violation_mask.sum())

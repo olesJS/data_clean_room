@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Optional
 
-import pandas as pd
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -22,6 +21,7 @@ from app.models import (
     DatasetVersionKind,
     utc_now,
 )
+from app.services.dataset_loader import read_dataset_file
 from app.services.legal_basis_service import check_legal_basis
 from app.services.pii_utils import active_pii_findings
 from app.services.quality_engine import validate_dataframe
@@ -121,15 +121,7 @@ def quality_blocks_publication(dataset: Dataset) -> bool:
     if not dataset.file_path or not os.path.exists(dataset.file_path):
         return False
 
-    if dataset.file_type == "csv":
-        frame = pd.read_csv(
-            dataset.file_path,
-            dtype={"ipn": str, "tax_id": str, "edrpou": str},
-        )
-    elif dataset.file_type == "json":
-        frame = pd.read_json(dataset.file_path)
-    else:
-        frame = pd.read_csv(dataset.file_path)
+    frame = read_dataset_file(dataset.file_path, dataset.file_type)
 
     rules_path = get_rules_path_for_dataset(dataset)
     report = validate_dataframe(frame, rules_path or [])

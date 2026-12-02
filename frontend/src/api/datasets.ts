@@ -6,10 +6,13 @@ import {
   mockExpireDataset,
   mockPiiScan,
   mockPiiUpdate,
+  mockUpdateDatasetMetadata,
   mockUpload,
 } from './mock'
 import { storage } from '../auth/storage'
 import type {
+  DatasetMetadataResponse,
+  DatasetMetadataUpdate,
   DatasetProfileResponse,
   DatasetVersion,
   ExpireResult,
@@ -50,7 +53,23 @@ export async function fetchDatasets(): Promise<DatasetVersion[]> {
     published_at: (item.published_at as string | null) ?? null,
     expired_at: (item.expired_at as string | null) ?? null,
     expired_by: (item.expired_by as string | null) ?? null,
+    uploaded_by: (item.uploaded_by as string | undefined) ?? undefined,
+    columns: (item.columns as Record<string, string> | undefined) ?? undefined,
+    description: (item.description as string | null) ?? null,
+    column_semantics: (item.column_semantics as Record<string, string> | null) ?? null,
   }))
+}
+
+/** PATCH /api/datasets/:id/metadata — збереження опису набору та семантики колонок (UC-12, SCRUM-85). */
+export function updateDatasetMetadata(
+  datasetId: number | string,
+  payload: DatasetMetadataUpdate,
+): Promise<DatasetMetadataResponse> {
+  if (config.useMock) return mockUpdateDatasetMetadata(datasetId, payload)
+  return request<DatasetMetadataResponse>(endpoints.datasetMetadata(datasetId), {
+    method: 'PATCH',
+    body: payload,
+  })
 }
 
 /** POST /api/datasets/:id/expire — дострокове видалення набору Data Steward'ом (UC-13). */

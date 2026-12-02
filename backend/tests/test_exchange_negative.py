@@ -365,10 +365,6 @@ def test_download_of_not_approved_request_is_denied(
     assert not _audit_since(db_session, start, action="DOWNLOAD")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SCRUM-74: повторне завантаження повертає 403 (UC-10, AC2)",
-)
 def test_repeat_download_is_allowed_while_basis_is_valid(
     client, db_session, tmp_path, consumer_token, provider_token
 ):
@@ -454,7 +450,7 @@ def test_json_dataset_end_to_end_without_raw_pii(
 ):
     """TC-09.2 + TC-E2E.1: customers.json від завантаження до скачування.
 
-    Перевіряє: ім'я і MIME файлу, валідний JSON на 1000 записів, відсутність
+    Перевіряє: ім'я і MIME файлу, валідний JSON на 950 записів, відсутність
     сирих email/телефонів/імен у файлі та в аудиті, порядок подій аудиту.
     """
     provider = _auth(provider_token)
@@ -523,7 +519,8 @@ def test_json_dataset_end_to_end_without_raw_pii(
     assert "_clean.json" in download.headers["content-disposition"]
     assert download.headers["content-type"].startswith("application/json")
     records = json.loads(download.content.decode("utf-8"))
-    assert len(records) == len(raw_records) == 1000
+    assert len(raw_records) == 1000
+    assert len(records) == 950  # 50 reject-рядків відкинуто (ADR-002)
 
     pii_columns = ("full_name", "email", "phone")
     raw_values = {
