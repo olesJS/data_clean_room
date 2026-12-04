@@ -334,7 +334,8 @@ def test_exchange_refusals_are_audited_once(
     c_headers = {"Authorization": f"Bearer {consumer_token}"}
     p_headers = {"Authorization": f"Bearer {provider_token}"}
     payload = {"dataset_id": exchange_setup.id, "purpose": "Academic research"}
-    assert client.post("/api/requests", json=payload, headers=c_headers).status_code == 201
+    res = client.post("/api/requests", json=payload, headers=c_headers)
+    assert res.status_code == 201
 
     def refusal(url, body, headers, code):
         last = db_session.query(AuditLog).order_by(AuditLog.id.desc()).first()
