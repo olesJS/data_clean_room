@@ -276,7 +276,7 @@ async def upload_dataset(
     log_event(
         actor=actor,
         action="UPLOAD_DATASET",
-        object=dataset.name,
+        object=f"dataset:{dataset.id}:{dataset.name}",
         result="SUCCESS",
         db=db,
     )

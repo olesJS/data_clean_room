@@ -125,8 +125,9 @@ def test_full_platform_scenario(client):
     assert corrupt_log["result"] == "FAILURE"
 
     # Check that success upload was recorded
+    upload_object = f"dataset:{csv_data['id']}:financial.csv"
     success_log = next(
-        (log for log in audit_logs if log["object"] == "financial.csv"),
+        (log for log in audit_logs if log["object"] == upload_object),
         None,
     )
     assert success_log is not None

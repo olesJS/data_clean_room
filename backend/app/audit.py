@@ -33,7 +33,7 @@ def log_event(
             timestamp=datetime.now(timezone.utc),
             actor=str(actor),
             action=str(action),
-            object=str(object),
+            object=str(object)[:255],
             result=str(result),
         )
         db.add(log_entry)

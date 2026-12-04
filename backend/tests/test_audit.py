@@ -1,5 +1,7 @@
+import pytest
+
 from app.audit import log_event
-from app.models import AuditLog
+from app.models import AuditLog, Dataset, ExchangeRequest
 
 
 def test_log_event_direct(db_session):
@@ -118,3 +120,72 @@ def test_get_audit_unauthenticated(client, db_session):
         .first()
     )
     assert unauth_log is not None
+
+
+def test_audit_filter_by_dataset(client, db_session, steward_token):
+    """UC-11, AC2: only this dataset and its requests, oldest first."""
+
+    def add_dataset(dataset_id):
+        db_session.add(
+            Dataset(
+                id=dataset_id,
+                name=f"audit-{dataset_id}",
+                original_filename="a.csv",
+                file_path="a.csv",
+                file_size=1,
+                file_type="csv",
+                columns={"a": "int64"},
+                row_count=1,
+                uploaded_by="provider@example.com",
+            )
+        )
+
+    def add_request(request_id, dataset_id):
+        db_session.add(
+            ExchangeRequest(
+                id=request_id,
+                dataset_id=dataset_id,
+                consumer_id=1,
+                purpose="analytics",
+            )
+        )
+
+    # Ids chosen so that one is a string prefix of the other
+    add_dataset(7001)
+    add_dataset(70012)
+    add_request(8001, 7001)
+    add_request(80012, 70012)
+    db_session.commit()
+
+    own = ["dataset:7001:name", "dataset:7001", "request:8001", "request:8001:expired"]
+    other = ["dataset:70012", "dataset:70012:clean", "request:80012", "/audit"]
+    for obj in own + other + ["dataset:424242"]:
+        log_event("a@example.com", "TEST_FILTER", obj, "SUCCESS", db=db_session)
+
+    headers = {"Authorization": f"Bearer {steward_token}"}
+    for path in ("/api/audit", "/audit"):
+        res = client.get(f"{path}?dataset_id=7001", headers=headers)
+        assert res.status_code == 200
+        assert [e["object"] for e in res.json()] == own
+
+    # Missing dataset: empty list, not 404
+    res = client.get("/api/audit?dataset_id=424242", headers=headers)
+    assert res.status_code == 200
+    assert res.json() == []
+
+
+@pytest.mark.parametrize("token_fixture", ["provider_token", "consumer_token"])
+def test_audit_filter_forbidden_for_other_roles(
+    client, db_session, request, token_fixture
+):
+    token = request.getfixturevalue(token_fixture)
+    before = db_session.query(AuditLog).filter_by(action="ACCESS_DENIED").count()
+
+    res = client.get(
+        "/api/audit?dataset_id=1", headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert res.status_code == 403
+    db_session.expire_all()
+    after = db_session.query(AuditLog).filter_by(action="ACCESS_DENIED").count()
+    assert after == before + 1
