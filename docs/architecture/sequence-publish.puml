@@ -15,7 +15,7 @@ skinparam sequence {
     LifeLineBackgroundColor #F8F9F9
 }
 
-title Data Clean Room - Publication Sequence (Sprint 3, SCRUM-59)
+title Data Clean Room - Publication Sequence (Sprint 4: routers/publication.py після SCRUM-79, SCRUM-80, SCRUM-81)
 
 actor Provider
 participant Frontend
@@ -37,11 +37,20 @@ API -> AuthZ: require dataset owner (DataProvider)
 AuthZ --> API: allowed
 API -> DB: load dataset and PII findings
 DB --> API: dataset state
+opt dataset expired (UC-13)
+    API -> AuditLog: log ANONYMIZE_PREVIEW CONFLICT
+    API --> Frontend: 409
+end
+opt dataset already published (ADR-002 decision 2, SCRUM-80)
+    API -> AuditLog: log ANONYMIZE CONFLICT
+    API --> Frontend: 409
+end
+API -> FileStorage: read raw version
+FileStorage --> API: raw file
+API -> API: drop rows violating reject rules\n(YAML, ADR-002 decision 1)
 API -> Anonymizer: preview anonymization\n(mask / generalize / hmac)
-Anonymizer -> FileStorage: read raw version
-FileStorage --> Anonymizer: raw file
 Anonymizer --> API: preview clean data and methods
-API --> Frontend: 200 {preview, methods}
+API --> Frontend: 200 {preview, methods, rejected_rows}
 Frontend --> Provider: review anonymization
 
 == Create clean version ==
@@ -49,12 +58,23 @@ Provider -> Frontend: confirm anonymization
 Frontend -> API: POST /api/datasets/{id}/anonymize
 API -> AuthZ: require dataset owner (DataProvider)
 AuthZ --> API: allowed
+opt dataset expired (UC-13)
+    API -> AuditLog: log ANONYMIZE CONFLICT
+    API --> Frontend: 409
+end
+opt dataset already published (ADR-002 decision 2, SCRUM-80)
+    API -> AuditLog: log ANONYMIZE CONFLICT
+    API --> Frontend: 409
+end
+API -> FileStorage: read raw version
+FileStorage --> API: raw file
+API -> API: drop rows violating reject rules\n(flag rows stay; no rules -> all rows)
 API -> Anonymizer: apply anonymization\n(mask / generalize / hmac)
-Anonymizer -> FileStorage: read raw version
-FileStorage --> Anonymizer: raw file
-Anonymizer --> API: clean version and methods
-API -> DB: persist DatasetVersion(kind=clean)\nand AnonymizationMethod[]
-API --> Frontend: 201 Created {version_id}
+Anonymizer --> API: clean dataframe
+API -> FileStorage: write clean file
+API -> DB: persist DatasetVersion(kind=clean, sha256)\nand AnonymizationMethod[]
+API -> AuditLog: log ANONYMIZE\ndataset:{id}:rejected_rows:{n}
+API --> Frontend: 200 {version_id, rejected_rows}
 Frontend --> Provider: clean version ready
 
 == Publish check (read-only) ==
@@ -63,7 +83,7 @@ Frontend -> API: GET /api/datasets/{id}/publish/check\n?retention_until=YYYY-MM-
 API -> AuthZ: require dataset owner (DataProvider)
 AuthZ --> API: allowed
 API -> Gate: evaluate(dataset)
-Gate -> DB: check clean version, PII coverage,\nHMAC legal basis and retention
+Gate -> DB: check clean version, PII coverage,\nHMAC legal basis, retention, quality block
 Gate -> LBS: check_legal_basis(dataset)\nonly if any HMAC method
 LBS --> Gate: ok or reason
 Gate --> API: GateResult{allowed, reasons, new_class}
@@ -78,8 +98,15 @@ Provider -> Frontend: confirm publication
 Frontend -> API: POST /api/datasets/{id}/publish\n{retention_until}
 API -> AuthZ: require dataset owner (DataProvider)
 AuthZ --> API: allowed
+alt dataset expired
+    API -> AuditLog: log PUBLISH CONFLICT
+    API --> Frontend: 409
+else already published
+    API -> AuditLog: log PUBLISH CONFLICT
+    API --> Frontend: 409
+end
 API -> Gate: evaluate(dataset)
-Gate -> DB: re-check clean version, PII coverage,\nHMAC legal basis and retention
+Gate -> DB: re-check clean version, PII coverage,\nHMAC legal basis, retention, quality block
 Gate -> LBS: check_legal_basis(dataset)\nonly if any HMAC method
 LBS --> Gate: ok or reason
 alt allowed
@@ -100,6 +127,12 @@ note over Gate
   pii_not_processed
   hmac_without_legal_basis
   retention_required
+  quality_blocked
+end note
+
+note over API
+  ADR-002 decision 2 (SCRUM-80): the published clean version
+  is immutable; preview and anonymize return 409.
 end note
 
 note over Gate, LBS

@@ -15,13 +15,12 @@ skinparam sequence {
     LifeLineBackgroundColor #F8F9F9
 }
 
-title Data Clean Room - Exchange Request Sequence (Sprint 3, SCRUM-59)
+title Data Clean Room - Exchange Request Sequence (Sprint 4: routers/exchange.py після SCRUM-74, SCRUM-81, SCRUM-83)
 
 actor Consumer
 actor Provider
 participant Frontend
-participant "API\n(FastAPI)" as API
-participant "AuthZ\n(RBAC)" as AuthZ
+participant "API\n(routers/exchange.py)" as API
 participant "LegalBasisService" as LBS
 database DB
 participant FileStorage
@@ -29,78 +28,108 @@ participant AuditLog
 
 autonumber
 
-== Create exchange request ==
-Consumer -> Frontend: request access to a published dataset
+== UC-08: запит на набір ==
+Consumer -> Frontend: запросити опублікований набір
 Frontend -> API: POST /api/requests\n{dataset_id, purpose}
-API -> AuthZ: require role DataConsumer
-AuthZ --> API: allowed
-API -> DB: load dataset and clean version
-DB --> API: dataset (status=published, clean version)
-API -> DB: insert ExchangeRequest(status=Requested)
-API -> AuditLog: log REQUEST
-API --> Frontend: 201 Created
-Frontend --> Consumer: request submitted
+alt роль не DataConsumer
+    API -> AuditLog: ACCESS_DENIED, FORBIDDEN
+    API --> Frontend: 403
+else набір не знайдено або не published
+    API -> AuditLog: REQUEST_DATASET dataset:{id}, FAILURE
+    API --> Frontend: 404
+else уже є pending-запит цього Consumer'а
+    API -> AuditLog: REQUEST_DATASET dataset:{id}:duplicate, FAILURE
+    API --> Frontend: 409
+else
+    API -> DB: insert ExchangeRequest(status=pending)
+    API -> AuditLog: REQUEST dataset:{id}, SUCCESS
+    API --> Frontend: 201 Created
+end
+Frontend --> Consumer: запит надіслано
 
-== Approve or reject request ==
-Provider -> Frontend: open pending request
+== UC-09: схвалення або відхилення ==
+Provider -> Frontend: відкрити pending-запит
 Frontend -> API: POST /api/requests/{id}/approve
-API -> AuthZ: require dataset owner (DataProvider)
-AuthZ --> API: allowed
-API -> LBS: check_legal_basis(dataset, purpose)
-alt legal basis is valid
-    LBS --> API: ok
-    API -> DB: update status=Approved,\nreviewed_by, reviewed_at
-    API -> AuditLog: log REQUEST_APPROVED
-    API --> Frontend: 200 Approved
-else no legal basis / revoked / expired / purpose mismatch
-    LBS --> API: reason
-    API -> AuditLog: log DENY\nreason=legal_basis_invalid
-    API --> Frontend: 409 Conflict\n{reason}
+alt роль не DataProvider
+    API -> AuditLog: ACCESS_DENIED request:{id}, FORBIDDEN
+    API --> Frontend: 403
+else запиту немає або набір не свій
+    API -> AuditLog: REQUEST_APPROVED request:{id}, FAILURE
+    API --> Frontend: 404
+else набір expired (UC-13)
+    API -> AuditLog: DENY request:{id}, FAILURE
+    API --> Frontend: 409
+else запит уже не pending
+    API -> AuditLog: REQUEST_APPROVED request:{id}, CONFLICT
+    API --> Frontend: 409
+else
+    API -> LBS: check_legal_basis(dataset, purpose)
+    alt підстава чинна і мета збігається
+        LBS --> API: ok
+        API -> DB: status=approved,\nreviewed_by, reviewed_at
+        API -> AuditLog: REQUEST_APPROVED request:{id}, SUCCESS
+        API --> Frontend: 200
+    else немає / відкликана / прострочена / інша мета
+        LBS --> API: reason
+        API -> AuditLog: DENY request:{id}, FAILURE
+        API --> Frontend: 409 {reason}
+    end
 end
-Frontend --> Provider: decision saved
 
-group Reject request
-    Provider -> Frontend: reject with a reason
-    Frontend -> API: POST /api/requests/{id}/reject\n{reason}
-    API -> AuthZ: require dataset owner (DataProvider)
-    AuthZ --> API: allowed
-    API -> DB: update status=Rejected,\nreview_comment, reviewed_at
-    API -> AuditLog: log REQUEST_REJECTED
-    API --> Frontend: 200 Rejected
-    Frontend --> Provider: request rejected
+group Відхилення (POST /api/requests/{id}/reject)
+    note over API
+      Ті самі перевірки 403 / 404 / 409 (expired, не pending);
+      відмови пишуться як REQUEST_REJECTED з FAILURE (404)
+      або CONFLICT (не pending); підстава не перевіряється.
+    end note
+    API -> DB: status=rejected,\nreview_comment, reviewed_at
+    API -> AuditLog: REQUEST_REJECTED request:{id}, SUCCESS
+    API --> Frontend: 200
 end
 
-== Download clean version ==
-Consumer -> Frontend: download approved dataset
+== UC-10: завантаження очищеної версії (перевірки в порядку коду) ==
+Consumer -> Frontend: завантажити набір
 Frontend -> API: GET /api/requests/{id}/download
-API -> AuthZ: require role DataConsumer
-AuthZ --> API: allowed
-API -> DB: load request and clean version\nof its dataset
-DB --> API: request (Approved), version (clean)
-API -> LBS: check_legal_basis(dataset, purpose)
-alt consent is valid and version is clean
-    LBS --> API: ok
-    API -> FileStorage: read clean version
-    FileStorage --> API: file stream
-    API -> DB: update status=Downloaded
-    API -> AuditLog: log DOWNLOAD
-    API --> Frontend: 200 file
-    Frontend --> Consumer: clean dataset
-else consent revoked between approval and download
-    LBS --> API: revoked
-    API -> AuditLog: log DENY\nreason=legal_basis_invalid
-    API --> Frontend: 403 Forbidden\n{reason}
+API -> DB: запит за id
+alt запиту немає або він чужий
+    API -> AuditLog: ACCESS_DENIED, FAILURE
+    API --> Frontend: 404
+else запит або набір expired (UC-13 EX3)
+    API -> AuditLog: DENY request:{id}:expired, FAILURE
+    API --> Frontend: 410 Gone
+else статус не approved і не downloaded
+    API -> AuditLog: DENY request:{id}, FORBIDDEN
+    API --> Frontend: 403
+else
+    API -> LBS: check_legal_basis(dataset, purpose)
+    alt підстава відкликана або прострочена після схвалення
+        LBS --> API: reason
+        API -> AuditLog: DENY request:{id}:{reason}, FAILURE
+        API --> Frontend: 403
+    else підстава чинна
+        LBS --> API: ok
+        API -> DB: clean-версія (dataset_versions, kind=clean)
+        API -> FileStorage: прочитати clean-файл
+        FileStorage --> API: файл
+        opt перше завантаження
+            API -> DB: status=downloaded
+        end
+        API -> AuditLog: DOWNLOAD dataset:{id}:clean, SUCCESS
+        API --> Frontend: 200 файл
+        Frontend --> Consumer: очищений набір
+    end
 end
 
 note over API, FileStorage
-  Raw Personal data is never served.
-  A raw-version download is always 403 + DENY.
+  Повторне завантаження (UC-10 AC2, SCRUM-74): дозволено зі статусу
+  downloaded, доки підстава чинна і набір не expired; статус не змінюється.
+  Сира версія ніколи не віддається: шукається лише kind=clean
+  (немає clean-файлу -> 404).
 end note
 
-note over API, AuthZ
-  Only the dataset owner (DataProvider) can approve or reject.
-  A non-owner gets 403 (UC-09 EX1); DataSteward has no approval rights.
-  Jira descriptions 56/63/64/67/68 must be corrected separately.
+note over API, LBS
+  Схвалює лише власник набору (DataProvider), Steward прав не має.
+  Мета запиту перевіряється на схваленні й на кожному завантаженні.
 end note
 
 @enduml

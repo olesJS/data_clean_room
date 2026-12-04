@@ -26,7 +26,7 @@ skinparam folder {
 }
 skinparam arrowColor #2C3E50
 
-title Data Clean Room - Component Diagram (Sprint 3, SCRUM-71)
+title Data Clean Room - Component Diagram (Sprint 4: main після SCRUM-81, SCRUM-82)
 
 actor "User\n(Provider / Consumer / Steward)" as User
 
@@ -39,81 +39,99 @@ node "frontend container\nnginx:1.27-alpine :80" {
 }
 
 node "backend container\npython:3.11-slim, uvicorn :8000" {
-    [FastAPI app\napp/main.py] as API
+    [FastAPI app\napp/main.py (lifespan)] as API
+    [Scheduler\napp/scheduler.py\nAPScheduler BackgroundScheduler] as Sched
 
     package "Routers" {
         [auth\n/login, /me] as AuthR
-        [datasets\nupload, profile, PII] as DatasetsR
+        [datasets\nupload, profile, PII,\nmetadata, expire] as DatasetsR
+        [quality\nrules, violations] as QualityR
+        [publication\nanonymize, publish] as PubR
         [legal_basis\ncreate, list, revoke] as LegalR
+        [exchange\nrequests, approve, download] as ExchangeR
+        [catalog\nlist + card (UC-12)] as CatalogR
         [audit\n/audit] as AuditR
     }
 
     package "Domain services" {
-        [auth.py\nJWT HS256 + bcrypt] as AuthSvc
-        [audit.py\nlog_event] as AuditSvc
+        [auth.py\nJWT HS256 + bcrypt, RBAC] as AuthSvc
         [profiler.py\nprofile + PII detection] as Profiler
         [quality_engine.py\nYAML rules + Quality Score] as Quality
-        [legal_basis_service.py\ncheck_legal_basis] as LegalSvc <<planned: SCRUM-58>>
-        [anonymizer.py\nHMAC pseudonymization] as Anon <<planned: SCRUM-55>>
-        [publication_gate.py] as Gate <<planned: SCRUM-57>>
-        [exchange_service.py\nrequests / approve / download] as Exchange <<planned: SCRUM-56>>
+        [anonymizer.py\nmask / generalize / HMAC] as Anon
+        [publication_gate.py\nворота + перерахунок класу] as Gate
+        [legal_basis_service.py\ncheck_legal_basis] as LegalSvc
+        [exchange_service.py] as Exchange
+        [retention.py\nUC-13: expire_dataset, run_retention] as Retention
+        [audit.py\nlog_event] as AuditSvc
     }
 
-    [SQLAlchemy ORM\nmodels.py + schemas] as ORM
+    [SQLAlchemy ORM\nmodels.py + Alembic] as ORM
 }
 
 database "PostgreSQL 15\napp_db" as DB {
     [users]
     [datasets]
+    [dataset_versions]
+    [anonymization_methods]
     [legal_basis]
+    [exchange_requests]
     [audit_logs]
 }
 
 folder "Bind mount ./data -> /app/data (ro)\nYAML rules + PII dictionaries" as DataMount
-folder "storage/datasets\ncontainer filesystem\nno volume: lost on recreate" as Storage
+folder "storage/datasets\nraw + clean files\nno volume: lost on recreate" as Storage
 
 User --> SPA : HTTP
 SPA --> Nginx : HTTP/JSON
 Nginx --> API : /api/* -> backend:8000
+API --> Sched : start / stop
+Sched --> Retention : run_retention\nкожні RETENTION_CHECK_INTERVAL_SECONDS
+DatasetsR --> Retention : POST /expire (Steward)
 API --> AuthR
 API --> DatasetsR
+API --> QualityR
+API --> PubR
 API --> LegalR
+API --> ExchangeR
+API --> CatalogR
 API --> AuditR
 AuthR --> AuthSvc
-AuthR --> AuditSvc
 DatasetsR --> Profiler
-DatasetsR --> Quality
-Profiler --> Quality
-DatasetsR --> Storage : write raw file
-Profiler --> DataMount : read dictionaries
-Quality --> DataMount : read YAML rules
+QualityR --> Quality
+Profiler --> DataMount : dictionaries
+Quality --> DataMount : YAML rules
+PubR --> Anon
+PubR --> Gate
+Gate --> Quality
+Gate --> LegalSvc
 LegalR --> LegalSvc
-DatasetsR --> Anon
-DatasetsR --> Gate
-API --> Exchange
-AuthR --> ORM
+ExchangeR --> Exchange
+Exchange --> LegalSvc
+DatasetsR --> Storage : write raw
+Anon --> Storage : write clean
+ExchangeR --> Storage : read clean only
+Retention --> Storage : delete raw + clean
+Retention --> AuditSvc : DELETE / EXPIRE
+AuditSvc --> ORM
+Retention --> ORM
+CatalogR --> ORM
+ExchangeR --> ORM
+PubR --> ORM
 DatasetsR --> ORM
 LegalR --> ORM
 AuditR --> ORM
-Exchange --> ORM
-AuditSvc --> ORM
 ORM --> DB : SQL via psycopg
 
-note right of LegalSvc
-  Planned in PR #30 (SCRUM-58).
-  Not present in main yet.
+note right of Sched
+  Працює в процесі backend (контракт SCRUM-76 v1.1):
+  перший прохід при старті, далі за інтервалом.
+  RETENTION_SCHEDULER_ENABLED=false — вимкнено (тести).
+  Разовий запуск: python -m app.services.retention
 end note
 
-note right of Anon
-  Planned SCRUM-55.
-end note
-
-note right of Gate
-  Planned SCRUM-57.
-end note
-
-note right of Exchange
-  Planned SCRUM-56 (Nazar / backend).
+note bottom of Storage
+  Після UC-13 файли видалено,
+  записи dataset_versions лишаються (lineage).
 end note
 
 @enduml
