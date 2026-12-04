@@ -15,7 +15,7 @@ skinparam sequence {
     LifeLineBackgroundColor #F8F9F9
 }
 
-title Data Clean Room - Exchange Request Sequence (Sprint 4: routers/exchange.py після SCRUM-74, SCRUM-81)
+title Data Clean Room - Exchange Request Sequence (Sprint 4: routers/exchange.py після SCRUM-74, SCRUM-81, SCRUM-83)
 
 actor Consumer
 actor Provider
@@ -38,6 +38,7 @@ else набір не знайдено або не published
     API -> AuditLog: REQUEST_DATASET dataset:{id}, FAILURE
     API --> Frontend: 404
 else уже є pending-запит цього Consumer'а
+    API -> AuditLog: REQUEST_DATASET dataset:{id}:duplicate, FAILURE
     API --> Frontend: 409
 else
     API -> DB: insert ExchangeRequest(status=pending)
@@ -53,11 +54,13 @@ alt роль не DataProvider
     API -> AuditLog: ACCESS_DENIED request:{id}, FORBIDDEN
     API --> Frontend: 403
 else запиту немає або набір не свій
+    API -> AuditLog: REQUEST_APPROVED request:{id}, FAILURE
     API --> Frontend: 404
 else набір expired (UC-13)
     API -> AuditLog: DENY request:{id}, FAILURE
     API --> Frontend: 409
 else запит уже не pending
+    API -> AuditLog: REQUEST_APPROVED request:{id}, CONFLICT
     API --> Frontend: 409
 else
     API -> LBS: check_legal_basis(dataset, purpose)
@@ -76,7 +79,8 @@ end
 group Відхилення (POST /api/requests/{id}/reject)
     note over API
       Ті самі перевірки 403 / 404 / 409 (expired, не pending);
-      підстава не перевіряється.
+      відмови пишуться як REQUEST_REJECTED з FAILURE (404)
+      або CONFLICT (не pending); підстава не перевіряється.
     end note
     API -> DB: status=rejected,\nreview_comment, reviewed_at
     API -> AuditLog: REQUEST_REJECTED request:{id}, SUCCESS

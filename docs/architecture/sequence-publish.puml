@@ -15,7 +15,7 @@ skinparam sequence {
     LifeLineBackgroundColor #F8F9F9
 }
 
-title Data Clean Room - Publication Sequence (Sprint 4: routers/publication.py після SCRUM-79, SCRUM-81)
+title Data Clean Room - Publication Sequence (Sprint 4: routers/publication.py після SCRUM-79, SCRUM-80, SCRUM-81)
 
 actor Provider
 participant Frontend
@@ -41,6 +41,10 @@ opt dataset expired (UC-13)
     API -> AuditLog: log ANONYMIZE_PREVIEW CONFLICT
     API --> Frontend: 409
 end
+opt dataset already published (ADR-002 decision 2, SCRUM-80)
+    API -> AuditLog: log ANONYMIZE CONFLICT
+    API --> Frontend: 409
+end
 API -> FileStorage: read raw version
 FileStorage --> API: raw file
 API -> API: drop rows violating reject rules\n(YAML, ADR-002 decision 1)
@@ -55,6 +59,10 @@ Frontend -> API: POST /api/datasets/{id}/anonymize
 API -> AuthZ: require dataset owner (DataProvider)
 AuthZ --> API: allowed
 opt dataset expired (UC-13)
+    API -> AuditLog: log ANONYMIZE CONFLICT
+    API --> Frontend: 409
+end
+opt dataset already published (ADR-002 decision 2, SCRUM-80)
     API -> AuditLog: log ANONYMIZE CONFLICT
     API --> Frontend: 409
 end
@@ -123,9 +131,8 @@ note over Gate
 end note
 
 note over API
-  ADR-002 decision 2: anonymize after publish -> 409.
-  Not in main yet (SCRUM-80): re-anonymizing a published
-  dataset is currently not blocked.
+  ADR-002 decision 2 (SCRUM-80): the published clean version
+  is immutable; preview and anonymize return 409.
 end note
 
 note over Gate, LBS
