@@ -5,6 +5,7 @@ import pytest
 
 from app.auth import create_access_token, hash_password
 from app.models import (
+    AuditLog,
     Dataset,
     DatasetVersion,
     DatasetVersionKind,
@@ -325,3 +326,48 @@ def test_exchange_revoked_legal_basis_blocks_download(
     detail = down_res.json()["detail"].lower()
     assert "revoked" in detail or "no longer valid" in detail
 
+
+def test_exchange_refusals_are_audited_once(
+    client, exchange_setup, db_session, consumer_token, provider_token
+):
+    """ADR-002, decision 3: every refused request or review is audited once."""
+    c_headers = {"Authorization": f"Bearer {consumer_token}"}
+    p_headers = {"Authorization": f"Bearer {provider_token}"}
+    payload = {"dataset_id": exchange_setup.id, "purpose": "Academic research"}
+    assert client.post("/api/requests", json=payload, headers=c_headers).status_code == 201
+
+    def refusal(url, body, headers, code):
+        last = db_session.query(AuditLog).order_by(AuditLog.id.desc()).first()
+        last_id = last.id if last else 0
+        assert client.post(url, json=body, headers=headers).status_code == code
+        db_session.expire_all()
+        rows = db_session.query(AuditLog).filter(AuditLog.id > last_id).all()
+        return [(r.actor, r.action, r.object, r.result) for r in rows]
+
+    assert refusal("/api/requests", payload, c_headers, 409) == [
+        (
+            "consumer@example.com",
+            "REQUEST_DATASET",
+            f"dataset:{exchange_setup.id}:duplicate",
+            "FAILURE",
+        )
+    ]
+    for verb, action in (
+        ("approve", "REQUEST_APPROVED"),
+        ("reject", "REQUEST_REJECTED"),
+    ):
+        assert refusal(f"/api/requests/999999/{verb}", {}, p_headers, 404) == [
+            ("provider@example.com", action, "request:999999", "FAILURE")
+        ]
+
+    # A second decision on an already reviewed request is a conflict
+    req_id = client.get("/api/requests", headers=p_headers).json()[0]["id"]
+    res = client.post(f"/api/requests/{req_id}/reject", json={}, headers=p_headers)
+    assert res.status_code == 200
+    for verb, action in (
+        ("approve", "REQUEST_APPROVED"),
+        ("reject", "REQUEST_REJECTED"),
+    ):
+        assert refusal(f"/api/requests/{req_id}/{verb}", {}, p_headers, 409) == [
+            ("provider@example.com", action, f"request:{req_id}", "CONFLICT")
+        ]
