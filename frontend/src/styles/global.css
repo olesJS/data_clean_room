@@ -150,6 +150,7 @@ p { margin: 0; }
 .stat__value { font-size: 32px; font-weight: var(--fw-bold); line-height: 1.2; }
 .stat__value--ok { color: var(--success-text); }
 .stat__value--warn { color: #92400e; }
+.stat__value--danger { color: var(--color-danger); }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; padding: var(--space-10); }
 .empty h2 { font-size: 40px; font-weight: var(--fw-bold); }
 .empty p { max-width: 380px; color: var(--color-neutral); }

@@ -113,9 +113,9 @@ export default function RequestsPage() {
               : 'Вхідні запити на доступ до ваших наборів даних від споживачів'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+        <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
           {isProvider && (
-            <Link to="/access" className="button button--secondary">
+            <Link to="/access" className="btn btn--secondary">
               Перейти до схвалення запитів
             </Link>
           )}
@@ -131,33 +131,25 @@ export default function RequestsPage() {
         className="stats"
         style={{ marginTop: 'var(--space-4)', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}
       >
-        <div className="stat-card">
-          <span className="stat-card__label">Всього запитів</span>
-          <strong className="stat-card__value">{stats.total}</strong>
+        <div className="stat">
+          <span className="stat__label">Всього запитів</span>
+          <span className="stat__value">{stats.total}</span>
         </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Очікують розгляду</span>
-          <strong className="stat-card__value" style={{ color: 'var(--color-warning)' }}>
-            {stats.pending}
-          </strong>
+        <div className="stat">
+          <span className="stat__label">Очікують розгляду</span>
+          <span className="stat__value stat__value--warn">{stats.pending}</span>
         </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Схвалено / Доступно</span>
-          <strong className="stat-card__value" style={{ color: 'var(--color-success)' }}>
-            {stats.approved}
-          </strong>
+        <div className="stat">
+          <span className="stat__label">Схвалено / Доступно</span>
+          <span className="stat__value stat__value--ok">{stats.approved}</span>
         </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Відхилено</span>
-          <strong className="stat-card__value" style={{ color: 'var(--color-danger)' }}>
-            {stats.rejected}
-          </strong>
+        <div className="stat">
+          <span className="stat__label">Відхилено</span>
+          <span className="stat__value stat__value--danger">{stats.rejected}</span>
         </div>
-        <div className="stat-card">
-          <span className="stat-card__label">Видалено</span>
-          <strong className="stat-card__value" style={{ color: 'var(--color-text-muted)' }}>
-            {stats.expired}
-          </strong>
+        <div className="stat">
+          <span className="stat__label">Видалено</span>
+          <span className="stat__value">{stats.expired}</span>
         </div>
       </div>
 
@@ -201,7 +193,7 @@ export default function RequestsPage() {
           </p>
           {isConsumer && (
             <div style={{ marginTop: 'var(--space-3)' }}>
-              <Link to="/catalog" className="button button--primary">
+              <Link to="/catalog" className="btn">
                 Перейти до Каталогу
               </Link>
             </div>
@@ -299,7 +291,7 @@ export default function RequestsPage() {
                           </Button>
                         )}
                         {!isConsumer && (
-                          <Link to="/access" className="button button--secondary button--sm">
+                          <Link to="/access" className="btn btn--secondary btn--sm">
                             Переглянути в черзі
                           </Link>
                         )}
