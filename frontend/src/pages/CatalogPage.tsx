@@ -452,9 +452,8 @@ export default function CatalogPage() {
                   </div>
 
                   {requestError && (
-                    <div className="form-error" style={{ marginTop: 'var(--space-3)' }}>
-                      <IconAlert size={14} />
-                      <span>{requestError}</span>
+                    <div style={{ marginTop: 'var(--space-3)' }}>
+                      <ErrorMessage title="Помилка надсилання">{requestError}</ErrorMessage>
                     </div>
                   )}
                 </>

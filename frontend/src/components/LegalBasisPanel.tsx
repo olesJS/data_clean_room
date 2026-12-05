@@ -148,7 +148,7 @@ export function LegalBasisPanel({ datasetId, isExpired = false, onChanged }: Leg
             Для публікації набору з псевдонімізованими колонками (HMAC) потрібна зареєстрована чинна правова підстава. Без правової підстави запити на цей набір не можна буде схвалити.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
           <Button
             variant="secondary"
             onClick={load}
