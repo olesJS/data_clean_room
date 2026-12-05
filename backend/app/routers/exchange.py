@@ -92,6 +92,13 @@ def create_exchange_request(
         .first()
     )
     if duplicate:
+        log_event(
+            actor=actor,
+            action="REQUEST_DATASET",
+            object=f"dataset:{payload.dataset_id}:duplicate",
+            result="FAILURE",
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="A pending request already exists for this dataset",
@@ -195,6 +202,14 @@ def approve_exchange_request(
         db.query(ExchangeRequest).filter(ExchangeRequest.id == request_id).first()
     )
     if not req or not req.dataset or req.dataset.uploaded_by != current_user.email:
+        # Same record for a foreign and a missing request (PO Decision 8)
+        log_event(
+            actor=current_user.email,
+            action="REQUEST_APPROVED",
+            object=f"request:{request_id}",
+            result="FAILURE",
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Request {request_id} not found",
@@ -214,6 +229,13 @@ def approve_exchange_request(
         )
 
     if req.status != ExchangeRequestStatus.PENDING:
+        log_event(
+            actor=current_user.email,
+            action="REQUEST_APPROVED",
+            object=f"request:{req.id}",
+            result="CONFLICT",
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Request is already resolved with status {req.status.value}",
@@ -281,6 +303,14 @@ def reject_exchange_request(
         db.query(ExchangeRequest).filter(ExchangeRequest.id == request_id).first()
     )
     if not req or not req.dataset or req.dataset.uploaded_by != current_user.email:
+        # Same record for a foreign and a missing request (PO Decision 8)
+        log_event(
+            actor=current_user.email,
+            action="REQUEST_REJECTED",
+            object=f"request:{request_id}",
+            result="FAILURE",
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Request {request_id} not found",
@@ -300,6 +330,13 @@ def reject_exchange_request(
         )
 
     if req.status != ExchangeRequestStatus.PENDING:
+        log_event(
+            actor=current_user.email,
+            action="REQUEST_REJECTED",
+            object=f"request:{req.id}",
+            result="CONFLICT",
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Request is already resolved with status {req.status.value}",
