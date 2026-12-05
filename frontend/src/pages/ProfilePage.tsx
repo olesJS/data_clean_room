@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchDatasetProfile, fetchDatasets } from '../api/datasets'
+import { fetchDatasetProfile, fetchDatasets, toColumnDataType } from '../api/datasets'
 import type { ColumnDataType, DatasetProfileResponse, DatasetVersion, ExpireResult } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { ClassBadge, RetentionLabel, StatusBadge } from '../components/Badges'
@@ -69,7 +69,7 @@ export default function ProfilePage() {
         fetchDatasetProfile(datasetId),
         fetchDatasets().catch(() => [] as DatasetVersion[]),
       ])
-      setProfile(data)
+      setProfile({ ...data, columns: data.columns.map((c) => ({ ...c, type: toColumnDataType(c.type) })) })
       const matched = list.find((d) => String(d.dataset_id) === String(datasetId)) ?? null
       setDatasetMeta(matched)
     } catch (err) {

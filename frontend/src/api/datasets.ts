@@ -11,6 +11,7 @@ import {
 } from './mock'
 import { storage } from '../auth/storage'
 import type {
+  ColumnDataType,
   DatasetMetadataResponse,
   DatasetMetadataUpdate,
   DatasetProfileResponse,
@@ -79,6 +80,15 @@ export function expireDataset(datasetId: number | string): Promise<ExpireResult>
     method: 'POST',
     body: {},
   })
+}
+
+/** Бекенд віддає типи pandas (int64, float64, str, bool, datetime64…), UI працює з чотирма групами. */
+export function toColumnDataType(raw: string): ColumnDataType {
+  const t = raw.toLowerCase()
+  if (t === 'numeric' || /^u?int|^float/.test(t)) return 'numeric'
+  if (t.startsWith('bool')) return 'boolean'
+  if (t.startsWith('datetime')) return 'datetime'
+  return 'string'
 }
 
 /** GET /api/datasets/:id/profile. Отримання результатів профілювання та Quality Score. */

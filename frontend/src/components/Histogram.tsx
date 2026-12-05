@@ -11,6 +11,14 @@ interface HistogramProps {
   variant?: 'card' | 'mini'
 }
 
+/** Короткий підпис під стовпцем: лише нижня межа інтервалу «a–b». Повний інтервал — у title та під графіком. */
+function shortBinLabel(bin: string): string {
+  const lower = bin.split('–')[0].trim()
+  const value = Number(lower)
+  if (lower === '' || Number.isNaN(value)) return bin
+  return value.toLocaleString('uk-UA', { maximumFractionDigits: Math.abs(value) >= 10 ? 0 : 1 })
+}
+
 export function Histogram({
   data,
   columnName,
@@ -129,7 +137,7 @@ export function Histogram({
                   />
                 </div>
                 <div className="histogram-bar-col__label" title={bins[idx]}>
-                  {bins[idx]}
+                  {shortBinLabel(bins[idx])}
                 </div>
               </div>
             )
