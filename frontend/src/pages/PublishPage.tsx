@@ -94,7 +94,8 @@ export default function PublishPage() {
 
   const isExpired = dataset?.status === 'Expired' || expiredBy409
   const isPublished = dataset?.status === 'Published' || Boolean(publishedResult)
-  const canEditAnonymization = !isPublished && !isExpired
+  // Поки статус набору невідомий, посилання на анонімізацію не показуємо
+  const canEditAnonymization = dataset !== null && !isPublished && !isExpired
 
   // Завантаження базових даних про набір
   const loadData = useCallback(async () => {
