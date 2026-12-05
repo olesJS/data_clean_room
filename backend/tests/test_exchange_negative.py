@@ -446,7 +446,7 @@ E2E_AUDIT_SEQUENCE = [
 
 
 def test_json_dataset_end_to_end_without_raw_pii(
-    client, db_session, provider_token, consumer_token
+    client, db_session, provider_token, consumer_token, steward_token
 ):
     """TC-09.2 + TC-E2E.1: customers.json від завантаження до скачування.
 
@@ -542,6 +542,15 @@ def test_json_dataset_end_to_end_without_raw_pii(
     actions = [e.action for e in events if e.action in E2E_AUDIT_SEQUENCE]
     it = iter(actions)
     assert all(step in it for step in E2E_AUDIT_SEQUENCE), actions
+
+    # UC-11, AC2: той самий ланцюжок віддає фільтр за набором
+    chain = client.get(
+        f"/api/audit?dataset_id={dataset_id}", headers=_auth(steward_token)
+    )
+    assert chain.status_code == 200, chain.text
+    filtered = [e["action"] for e in chain.json() if e["result"] == "SUCCESS"]
+    it = iter(filtered)
+    assert all(step in it for step in E2E_AUDIT_SEQUENCE), filtered
 
     sample = {
         value

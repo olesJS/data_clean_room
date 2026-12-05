@@ -84,7 +84,10 @@ def test_upload_csv_success(client, db_session, provider_token):
     # Verify audit log was created
     audit = (
         db_session.query(AuditLog)
-        .filter(AuditLog.action == "UPLOAD_DATASET", AuditLog.object == "users.csv")
+        .filter(
+            AuditLog.action == "UPLOAD_DATASET",
+            AuditLog.object == f"dataset:{dataset_in_db.id}:users.csv",
+        )
         .first()
     )
     assert audit is not None
@@ -114,7 +117,10 @@ def test_upload_json_success(client, db_session, provider_token):
     # Verify audit log created
     audit = (
         db_session.query(AuditLog)
-        .filter(AuditLog.action == "UPLOAD_DATASET", AuditLog.object == "products.json")
+        .filter(
+            AuditLog.action == "UPLOAD_DATASET",
+            AuditLog.object == f"dataset:{dataset_in_db.id}:products.json",
+        )
         .first()
     )
     assert audit is not None
