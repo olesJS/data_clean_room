@@ -217,7 +217,7 @@ export function LegalBasisPanel({ datasetId, isExpired = false, onChanged }: Leg
             </div>
             <button
               type="button"
-              className="btn-icon"
+              className="modal-close"
               onClick={() => setShowForm(false)}
               aria-label="Закрити форму"
             >
@@ -257,7 +257,7 @@ export function LegalBasisPanel({ datasetId, isExpired = false, onChanged }: Leg
             </label>
 
             <label className="field-label">
-              <span className="field-label__text">Номер / реквізити документа *:</span>
+              <span className="field-label__text">Номер / реквізити документа&nbsp;*:</span>
               <input
                 type="text"
                 className="filter-select"
@@ -269,7 +269,7 @@ export function LegalBasisPanel({ datasetId, isExpired = false, onChanged }: Leg
             </label>
 
             <label className="field-label">
-              <span className="field-label__text">Дата набуття чинності *:</span>
+              <span className="field-label__text">Дата набуття чинності&nbsp;*:</span>
               <input
                 type="date"
                 className="filter-select"

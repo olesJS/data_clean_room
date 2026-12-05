@@ -55,6 +55,8 @@ p { margin: 0; }
 .form-group { display: flex; flex-direction: column; gap: var(--space-1); }
 .form-label { font-weight: var(--fw-medium); }
 .form-hint { font-size: 13px; color: var(--color-neutral); }
+.field-label { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-1); }
+.field-label__text { font-size: 14px; font-weight: var(--fw-medium); }
 
 /* ---------- Button ---------- */
 .btn {
