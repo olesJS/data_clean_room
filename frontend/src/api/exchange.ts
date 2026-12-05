@@ -82,10 +82,17 @@ export async function createExchangeRequest(
   if (config.useMock) {
     return mockCreateExchangeRequest(dataset_id, purpose)
   }
-  return request<ExchangeRequest>(endpoints.requests, {
-    method: 'POST',
-    body: { dataset_id, purpose },
-  })
+  try {
+    return await request<ExchangeRequest>(endpoints.requests, {
+      method: 'POST',
+      body: { dataset_id, purpose },
+    })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('pending request')) {
+      throw new ApiError('Ваш запит на доступ до цього набору вже очікує розгляду. Його статус — у розділі «Мої запити».', 409)
+    }
+    throw err
+  }
 }
 
 /**

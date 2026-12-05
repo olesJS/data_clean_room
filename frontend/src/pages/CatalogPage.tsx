@@ -156,6 +156,7 @@ export default function CatalogPage() {
           <IconSearch size={16} />
           <input
             type="search"
+            className="table-toolbar__input"
             placeholder="Пошук за назвою набору чи власником..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -164,18 +165,17 @@ export default function CatalogPage() {
         </div>
 
         <div className="table-toolbar__filters">
-          <div className="select-wrapper">
-            <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
-              aria-label="Фільтр за класом даних"
-            >
-              <option value="all">Усі класи даних</option>
-              <option value="Internal">Internal (Внутрішні)</option>
-              <option value="Confidential">Confidential (Конфіденційні)</option>
-              <option value="Personal">Personal (Персональні)</option>
-            </select>
-          </div>
+          <select
+            className="filter-select"
+            value={selectedClass}
+            onChange={(e) => setSelectedClass(e.target.value)}
+            aria-label="Фільтр за класом даних"
+          >
+            <option value="all">Усі класи даних</option>
+            <option value="Internal">Internal (Внутрішні)</option>
+            <option value="Confidential">Confidential (Конфіденційні)</option>
+            <option value="Personal">Personal (Персональні)</option>
+          </select>
         </div>
       </div>
 
@@ -452,9 +452,8 @@ export default function CatalogPage() {
                   </div>
 
                   {requestError && (
-                    <div className="form-error" style={{ marginTop: 'var(--space-3)' }}>
-                      <IconAlert size={14} />
-                      <span>{requestError}</span>
+                    <div style={{ marginTop: 'var(--space-3)' }}>
+                      <ErrorMessage title="Помилка надсилання">{requestError}</ErrorMessage>
                     </div>
                   )}
                 </>
@@ -464,7 +463,7 @@ export default function CatalogPage() {
             <div className="modal-footer">
               {requestSuccess ? (
                 <>
-                  <Link to="/requests" className="button button--primary" onClick={closeRequestModal}>
+                  <Link to="/requests" className="btn" onClick={closeRequestModal}>
                     Перейти до «Мої запити»
                   </Link>
                   <Button variant="secondary" onClick={closeRequestModal}>
