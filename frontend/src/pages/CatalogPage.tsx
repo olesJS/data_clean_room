@@ -464,7 +464,7 @@ export default function CatalogPage() {
             <div className="modal-footer">
               {requestSuccess ? (
                 <>
-                  <Link to="/requests" className="button button--primary" onClick={closeRequestModal}>
+                  <Link to="/requests" className="btn" onClick={closeRequestModal}>
                     Перейти до «Мої запити»
                   </Link>
                   <Button variant="secondary" onClick={closeRequestModal}>
