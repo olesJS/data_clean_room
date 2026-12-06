@@ -476,4 +476,5 @@ def download_clean_dataset(
         clean_version.file_path,
         filename=filename,
         media_type=media,
+        headers={"Cache-Control": "no-store"},
     )
