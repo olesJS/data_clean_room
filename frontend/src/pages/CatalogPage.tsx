@@ -321,21 +321,17 @@ export default function CatalogPage() {
                   </div>
                 )}
 
-                <div className="catalog-card__footer" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-                  <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
-                    <Link
-                      to={`/catalog/${item.id}`}
-                      className="btn btn--secondary btn--sm"
-                      style={{ flex: isConsumer ? 1 : 'none', width: isConsumer ? undefined : '100%', textAlign: 'center', justifyContent: 'center' }}
-                    >
+                <div className="catalog-card__footer">
+                  <div className="catalog-card__actions">
+                    <Link to={`/catalog/${item.id}`} className="btn btn--secondary btn--sm">
                       Картка набору
                     </Link>
                     {isConsumer && (
                       <Button
                         variant="primary"
+                        className="btn--sm"
                         onClick={() => openRequestModal(item)}
                         disabled={isExpired}
-                        style={{ flex: 1, padding: '6px 12px', fontSize: '13px' }}
                       >
                         {isExpired ? 'Набір видалено' : 'Запросити доступ'}
                       </Button>
@@ -350,8 +346,8 @@ export default function CatalogPage() {
                       {!isExpired && (
                         <Button
                           variant="secondary"
+                          className="btn--sm btn--danger-outline"
                           onClick={() => setExpireTarget(item)}
-                          style={{ width: '100%', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
                         >
                           <IconTrash size={14} />
                           <span>Видалити зараз</span>
