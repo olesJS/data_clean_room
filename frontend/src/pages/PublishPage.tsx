@@ -93,6 +93,9 @@ export default function PublishPage() {
   const [notice, setNotice] = useState<string | null>(null)
 
   const isExpired = dataset?.status === 'Expired' || expiredBy409
+  const isPublished = dataset?.status === 'Published' || Boolean(publishedResult)
+  // Поки статус набору невідомий, посилання на анонімізацію не показуємо
+  const canEditAnonymization = dataset !== null && !isPublished && !isExpired
 
   // Завантаження базових даних про набір
   const loadData = useCallback(async () => {
@@ -270,7 +273,7 @@ export default function PublishPage() {
                 Статус оновлено на <strong>Опубліковано (Published)</strong>. Фінальний клас даних: <ClassBadge value={publishedResult.data_class} />. Набір доступний для споживачів у Каталозі.
               </div>
             </div>
-            <Link to="/catalog" className="button button--primary" style={{ flexShrink: 0 }}>
+            <Link to="/catalog" className="btn" style={{ flexShrink: 0 }}>
               Перейти до Каталогу
             </Link>
           </div>
@@ -292,12 +295,14 @@ export default function PublishPage() {
             </div>
 
             <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
-              <Link to={`/datasets/${datasetId}`} className="button button--secondary button--sm">
+              <Link to={`/datasets/${datasetId}`} className="btn btn--secondary btn--sm">
                 Профіль набору
               </Link>
-              <Link to={`/datasets/${datasetId}/anonymize`} className="button button--secondary button--sm">
-                Анонімізація
-              </Link>
+              {canEditAnonymization && (
+                <Link to={`/datasets/${datasetId}/anonymize`} className="btn btn--secondary btn--sm">
+                  Анонімізація
+                </Link>
+              )}
             </div>
           </div>
         </div>
@@ -315,9 +320,11 @@ export default function PublishPage() {
               Статус знеособленої версії набору, яка передається до публікації в Каталог.
             </p>
           </div>
-          <Link to={`/datasets/${datasetId}/anonymize`} className="button button--secondary button--sm">
-            Параметри анонімізації
-          </Link>
+          {canEditAnonymization && (
+            <Link to={`/datasets/${datasetId}/anonymize`} className="btn btn--secondary btn--sm">
+              Параметри анонімізації
+            </Link>
+          )}
         </div>
 
         {cleanVersionId ? (
@@ -338,17 +345,21 @@ export default function PublishPage() {
               <div>
                 <strong>Очищену копію сформовано (Версія #{cleanVersionId})</strong>
                 <div style={{ fontSize: '13px', marginTop: '2px' }}>
-                  Знеособлену версію набору підготовлено. Вона готова для проходження воріт публікації.
+                  {isPublished
+                    ? 'Опубліковану версію зафіксовано — параметри анонімізації незмінні.'
+                    : 'Знеособлену версію набору підготовлено. Вона готова для проходження воріт публікації.'}
                 </div>
               </div>
             </div>
-            <Link
-              to={`/datasets/${datasetId}/anonymize`}
-              className="button button--secondary button--sm"
-              style={{ background: 'white' }}
-            >
-              Змінити параметри
-            </Link>
+            {canEditAnonymization && (
+              <Link
+                to={`/datasets/${datasetId}/anonymize`}
+                className="btn btn--secondary btn--sm"
+                style={{ background: 'white' }}
+              >
+                Змінити параметри
+              </Link>
+            )}
           </div>
         ) : (
           <div
@@ -364,9 +375,11 @@ export default function PublishPage() {
                 </div>
               </div>
             </div>
-            <Link to={`/datasets/${datasetId}/anonymize`} className="button button--primary button--sm">
-              Перейти до анонімізації
-            </Link>
+            {canEditAnonymization && (
+              <Link to={`/datasets/${datasetId}/anonymize`} className="btn btn--sm">
+                Перейти до анонімізації
+              </Link>
+            )}
           </div>
         )}
       </section>
@@ -580,7 +593,7 @@ export default function PublishPage() {
                   </div>
                   {!isOk && (
                     <div style={{ marginTop: 'var(--space-2)' }}>
-                      <Link to={`/datasets/${datasetId}/quality`} className="button button--secondary button--sm">
+                      <Link to={`/datasets/${datasetId}/quality`} className="btn btn--secondary btn--sm">
                         Переглянути правила якості
                       </Link>
                     </div>

@@ -21,6 +21,7 @@ import { ErrorMessage } from '../components/ErrorMessage'
 import {
   IconAlert,
   IconCheck,
+  IconDatabase,
   IconRefresh,
   IconShield,
   IconX,
@@ -267,23 +268,30 @@ export default function AccessRequestsPage() {
       </div>
 
       {/* Перемикач вкладок між Запитами та Відкликанням згоди */}
-      <div className="profile-tabs" style={{ marginTop: 'var(--space-4)' }}>
-        <button
-          type="button"
-          className={`profile-tabs__item ${activeTab === 'requests' ? 'profile-tabs__item--active' : ''}`}
-          onClick={() => setActiveTab('requests')}
-        >
-          <span>Черга запитів на доступ</span>
-          {pendingCount > 0 && <span className="profile-tabs__count">{pendingCount}</span>}
-        </button>
-        <button
-          type="button"
-          className={`profile-tabs__item ${activeTab === 'consents' ? 'profile-tabs__item--active' : ''}`}
-          onClick={() => setActiveTab('consents')}
-        >
-          <IconShield size={14} />
-          <span>Відкликання згоди (UC-12)</span>
-        </button>
+      <div className="tabs-header" style={{ marginTop: 'var(--space-4)' }}>
+        <div className="tabs-nav" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'requests'}
+            className={`tab-btn${activeTab === 'requests' ? ' is-active' : ''}`}
+            onClick={() => setActiveTab('requests')}
+          >
+            <IconDatabase size={16} />
+            <span>Черга запитів на доступ</span>
+            {pendingCount > 0 && <span className="tab-btn__count">{pendingCount}</span>}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'consents'}
+            className={`tab-btn${activeTab === 'consents' ? ' is-active' : ''}`}
+            onClick={() => setActiveTab('consents')}
+          >
+            <IconShield size={16} />
+            <span>Відкликання згоди (UC-12)</span>
+          </button>
+        </div>
       </div>
 
       {activeTab === 'requests' ? (

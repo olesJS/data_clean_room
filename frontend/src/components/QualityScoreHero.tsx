@@ -55,7 +55,7 @@ export function QualityScoreHero({ score, summary }: QualityScoreHeroProps) {
         <div className="quality-hero__text">
           <div className="quality-hero__badge-row">
             <span className={`badge badge--quality-${level}`}>{label}</span>
-            <span className="quality-hero__standard">Стандарт Спринту 2</span>
+            <span className="quality-hero__standard">Пороги: ≥ 80 висока, ≥ 50 середня</span>
           </div>
           <h2 className="quality-hero__title">Оцінка якості набору</h2>
           <p className="quality-hero__desc">

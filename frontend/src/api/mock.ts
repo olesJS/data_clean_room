@@ -746,6 +746,14 @@ export async function mockPreviewAnonymization(
 ): Promise<AnonymizationPreview> {
   await delay(450)
   const numId = Number(datasetId)
+  const resolvedId = numId === 1 ? 101 : numId === 2 ? 103 : numId
+  const matching = mockDatasetsStore.filter((d) => d.dataset_id === resolvedId || d.id === numId)
+  if (matching.some((d) => d.status === 'Expired')) {
+    throw new ApiError('Dataset is expired', 409)
+  }
+  if (matching.some((d) => d.status === 'Published')) {
+    throw new ApiError('Dataset is already published; the published version is immutable', 409)
+  }
   const isCustomer = numId === 103 || numId === 2
   const findingsList = piiFindings[isCustomer ? 103 : 101] ?? []
   const baseRows = isCustomer ? sampleCustomerRows : samplePayrollRows
@@ -808,6 +816,14 @@ export async function mockApplyAnonymization(
 ): Promise<AnonymizedVersion> {
   await delay(600)
   const numId = Number(datasetId)
+  const resolvedId = numId === 1 ? 101 : numId === 2 ? 103 : numId
+  const matching = mockDatasetsStore.filter((d) => d.dataset_id === resolvedId || d.id === numId)
+  if (matching.some((d) => d.status === 'Expired')) {
+    throw new ApiError('Dataset is expired', 409)
+  }
+  if (matching.some((d) => d.status === 'Published')) {
+    throw new ApiError('Dataset is already published; the published version is immutable', 409)
+  }
   const isCustomer = numId === 103 || numId === 2
   const hasHmac = Object.values(methods).includes('hmac')
 

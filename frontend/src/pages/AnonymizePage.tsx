@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { applyAnonymization, previewAnonymization } from '../api/anonymization'
 import { ApiError } from '../api/client'
-import { fetchPiiScan } from '../api/datasets'
+import { fetchDatasets, fetchPiiScan } from '../api/datasets'
 import type {
   AnonymizationMethodName,
   AnonymizationPreview,
   AnonymizedVersion,
+  DatasetVersion,
   PiiFinding,
   PiiScanResponse,
   PiiType,
@@ -98,8 +99,12 @@ function formatError(err: unknown): string {
       return 'Набір даних не знайдено або він не належить поточному користувачу.'
     }
     if (err.status === 409) {
-      if (err.message.toLowerCase().includes('expired')) {
+      const lower = err.message.toLowerCase()
+      if (lower.includes('expired')) {
         return 'Набір видалено після завершення терміну зберігання — анонімізація недоступна.'
+      }
+      if (lower.includes('published') || lower.includes('immutable')) {
+        return 'Набір уже опубліковано; опублікована версія є незмінною — повторна анонімізація недоступна.'
       }
       return err.message || 'Конфлікт стану набору (409).'
     }
@@ -120,6 +125,7 @@ export default function AnonymizePage() {
   const navigate = useNavigate()
 
   const [scan, setScan] = useState<PiiScanResponse | null>(null)
+  const [datasetMeta, setDatasetMeta] = useState<DatasetVersion | null>(null)
   const [methods, setMethods] = useState<Record<string, AnonymizationMethodName>>({})
   const [preview, setPreview] = useState<AnonymizationPreview | null>(null)
   const [applied, setApplied] = useState<AnonymizedVersion | null>(null)
@@ -127,16 +133,33 @@ export default function AnonymizePage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<'preview' | 'apply' | null>(null)
   const [expiredBy409, setExpiredBy409] = useState(false)
+  const [publishedBy409, setPublishedBy409] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+
+  const isExpired = datasetMeta?.status === 'Expired' || expiredBy409
+  const isPublished = datasetMeta?.status === 'Published' || publishedBy409
+  const isImmutable = isPublished || isExpired
 
   // Завантаження результатів сканування для набору
   const loadScanData = useCallback(async () => {
     setLoading(true)
     setError(null)
     try {
-      const data = await fetchPiiScan(datasetId)
+      const [data, list] = await Promise.all([
+        fetchPiiScan(datasetId),
+        fetchDatasets().catch(() => [] as DatasetVersion[]),
+      ])
       setScan(data)
+      const matches = list.filter(
+        (d) => String(d.dataset_id) === String(datasetId) || String(d.id) === String(datasetId),
+      )
+      const matched =
+        matches.find((d) => d.status === 'Expired') ??
+        matches.find((d) => d.status === 'Published') ??
+        matches[0] ??
+        null
+      setDatasetMeta(matched)
 
       // Ініціалізуємо методи за замовчуванням
       const initial: Record<string, AnonymizationMethodName> = {}
@@ -168,12 +191,13 @@ export default function AnonymizePage() {
 
   const canApply = useMemo(() => {
     return (
+      !isImmutable &&
       findings.length > 0 &&
       Object.keys(methods).length === findings.length &&
       unconfiguredCount === 0 &&
       busy === null
     )
-  }, [findings.length, methods, unconfiguredCount, busy])
+  }, [isImmutable, findings.length, methods, unconfiguredCount, busy])
 
   // Зміна методу для конкретної колонки
   const handleMethodChange = (columnName: string, method: AnonymizationMethodName) => {
@@ -197,8 +221,10 @@ export default function AnonymizePage() {
       setPreview(res)
       setNotice('Попередній перегляд успішно побудовано. Перегляньте значення у таблиці нижче.')
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
-        setExpiredBy409(true)
+      if (err instanceof ApiError && err.status === 409) {
+        const lower = err.message.toLowerCase()
+        if (lower.includes('expired')) setExpiredBy409(true)
+        if (lower.includes('published') || lower.includes('immutable')) setPublishedBy409(true)
       }
       setError(formatError(err))
     } finally {
@@ -223,8 +249,10 @@ export default function AnonymizePage() {
         // Якщо повторний запит scan завершився з помилкою, не ламаємо стан успіху
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409 && err.message.toLowerCase().includes('expired')) {
-        setExpiredBy409(true)
+      if (err instanceof ApiError && err.status === 409) {
+        const lower = err.message.toLowerCase()
+        if (lower.includes('expired')) setExpiredBy409(true)
+        if (lower.includes('published') || lower.includes('immutable')) setPublishedBy409(true)
       }
       setError(formatError(err))
     } finally {
@@ -279,6 +307,19 @@ export default function AnonymizePage() {
           </Button>
         </div>
       </div>
+
+      {/* Повідомлення про незмінність опублікованого / видаленого набору (SCRUM-80) */}
+      {isPublished && (
+        <div className="alert alert--info" style={{ marginBottom: 'var(--space-4)' }} role="status">
+          <IconInfo size={16} />
+          <div className="alert__body">
+            <span className="alert__title">Набір уже опубліковано</span>
+            <span>
+              Опублікована версія є незмінною — зміна параметрів, попередній перегляд і повторна анонімізація недоступні.
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Повідомлення про помилку */}
       {error && (
@@ -465,6 +506,7 @@ export default function AnonymizePage() {
                             className="filter-select method-select"
                             aria-label={`Метод анонімізації для ${f.column_name}`}
                             value={currentMethod}
+                            disabled={isImmutable || busy !== null}
                             onChange={(e) =>
                               handleMethodChange(
                                 f.column_name,
@@ -521,9 +563,16 @@ export default function AnonymizePage() {
               <div className="cell-muted" style={{ fontSize: '13px' }}>
                 Колонок з налаштованим методом: {Object.keys(methods).length} з {findings.length}
               </div>
-              <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
-                {expiredBy409 ? (
+              <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
+                {isExpired ? (
                   <StatusBadge value="Expired" />
+                ) : isPublished ? (
+                  <>
+                    <StatusBadge value="Published" />
+                    <Link to={`/datasets/${datasetId}/publish`} className="btn btn--secondary btn--sm">
+                      До сторінки публікації
+                    </Link>
+                  </>
                 ) : (
                   <>
                     <Button

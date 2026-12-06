@@ -576,7 +576,7 @@ export default function DatasetCardPage() {
                     <Button variant="secondary" onClick={closeRequestModal}>
                       Закрити
                     </Button>
-                    <Link to="/requests" className="button button--primary">
+                    <Link to="/requests" className="btn">
                       Перейти до «Мої запити»
                     </Link>
                   </div>

@@ -13,6 +13,7 @@ body {
   color: var(--color-primary);
   background: var(--color-white);
 }
+button, input, select, textarea { font-family: inherit; }
 
 h1 { margin: 0; font-size: 32px; font-weight: var(--fw-bold); line-height: 1.2; }
 h2 { margin: 0; font-size: 24px; font-weight: var(--fw-semibold); line-height: 1.25; }
@@ -47,6 +48,17 @@ p { margin: 0; }
 .main { flex: 1; min-width: 0; padding: var(--space-10); display: flex; flex-direction: column; gap: var(--space-6); }
 .page-header { display: flex; flex-direction: column; gap: var(--space-1); }
 .page-header--row { flex-direction: row; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.page-header--row > div:first-child { display: flex; flex-direction: column; gap: var(--space-1); }
+.page-subtitle { color: var(--color-neutral); }
+.form-select, .form-input, .form-textarea { min-height: 38px; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-line); border-radius: var(--radius-sm); font: inherit; font-size: 14px; background: var(--color-white); }
+.form-select:focus, .form-input:focus, .form-textarea:focus { border-color: var(--color-info); outline: none; }
+.form-input::placeholder, .form-textarea::placeholder { color: var(--color-neutral); }
+.form-input:disabled, .form-textarea:disabled { background: #f1f1f1; color: var(--color-text-muted); cursor: not-allowed; }
+.form-group { display: flex; flex-direction: column; gap: var(--space-1); }
+.form-label { font-weight: var(--fw-medium); }
+.form-hint { font-size: 13px; color: var(--color-neutral); }
+.field-label { display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-1); }
+.field-label__text { font-size: 14px; font-weight: var(--fw-medium); }
 
 /* ---------- Button ---------- */
 .btn {
@@ -140,6 +152,7 @@ p { margin: 0; }
 .stat__value { font-size: 32px; font-weight: var(--fw-bold); line-height: 1.2; }
 .stat__value--ok { color: var(--success-text); }
 .stat__value--warn { color: #92400e; }
+.stat__value--danger { color: var(--color-danger); }
 .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; padding: var(--space-10); }
 .empty h2 { font-size: 40px; font-weight: var(--fw-bold); }
 .empty p { max-width: 380px; color: var(--color-neutral); }
@@ -281,6 +294,7 @@ p { margin: 0; }
 }
 .tab-btn:hover { color: var(--color-primary); }
 .tab-btn.is-active { color: var(--color-info); border-bottom-color: var(--color-info); font-weight: var(--fw-semibold); }
+.tab-btn__count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--warning-bg); color: var(--warning-text); font-size: 12px; line-height: 20px; }
 .tabs-extra { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; }
 .btn-link { background: transparent; border: 0; color: var(--color-info); cursor: pointer; font: inherit; font-size: 13px; padding: 0; }
 .btn-link:hover { text-decoration: underline; }
@@ -382,12 +396,12 @@ p { margin: 0; }
 
 /* Histogram Chart Area */
 .histogram-chart { position: relative; height: 160px; padding: var(--space-4) var(--space-2) 0; margin-top: var(--space-2); }
-.histogram-chart__grid { position: absolute; inset: 0 0 24px 0; pointer-events: none; }
+.histogram-chart__grid { position: absolute; inset: 0 0 32px 0; pointer-events: none; }
 .histogram-chart__guideline { position: absolute; left: 0; right: 0; border-bottom: 1px dashed #e2e8f0; }
 
 .histogram-chart__bars {
   position: relative; height: 100%; display: flex; align-items: stretch; gap: var(--space-3);
-  padding-bottom: 24px;
+  padding-bottom: 32px;
 }
 .histogram-bar-col {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
@@ -412,9 +426,9 @@ p { margin: 0; }
 .histogram-bar-col.is-hovered .histogram-bar-col__fill { background: #2563eb; }
 
 .histogram-bar-col__label {
-  position: absolute; bottom: 0; width: 100%; text-align: center;
+  position: absolute; top: 100%; width: 100%; text-align: center;
   font-size: 11px; color: var(--color-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  padding-top: 4px; border-top: 1px solid var(--color-line);
+  padding-top: 6px;
 }
 
 .histogram-card__footer {
@@ -976,8 +990,9 @@ p { margin: 0; }
 
 .tab-pill {
   padding: 6px 14px;
+  font: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   background: var(--color-white);
