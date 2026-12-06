@@ -128,6 +128,7 @@ def test_full_exchange_workflow(client, exchange_setup, db_session):
     # 5. Consumer downloads clean file
     down_ok = client.get(f"/api/requests/{request_id}/download", headers=c_headers)
     assert down_ok.status_code == 200
+    assert down_ok.headers["cache-control"] == "no-store"
     assert b"******1234" in down_ok.content
 
     # Check status changed to downloaded
