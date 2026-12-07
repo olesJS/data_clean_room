@@ -317,9 +317,21 @@ def rejected_rows_mask(
     return mask
 
 
+def _missing_value_rules(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Baseline for datasets without YAML rules: flag columns with missing values.
+
+    Column names are taken from the frame as is (YAML parsing would strip them).
+    """
+    return [
+        {"column": column, "condition": "not_null", "action": "flag"}
+        for column in df.columns
+        if _evaluate_condition(df[column], "not_null")[0].any()
+    ]
+
+
 def validate_dataframe(
     df: pd.DataFrame,
-    yaml_path: Union[str, Path, dict, list],
+    yaml_path: Union[str, Path, dict, list, None],
     include_duplicates_check: bool = True,
 ) -> Dict[str, Any]:
     """Validates a Pandas DataFrame against rules defined in a YAML file.
@@ -334,6 +346,7 @@ def validate_dataframe(
     Args:
         df: The pandas DataFrame to validate.
         yaml_path: Path to the YAML rules file (or loaded rules list/dict).
+            None applies the baseline: missing values and duplicates.
         include_duplicates_check: Whether to include duplicate rows in Quality Score.
 
     Returns:
@@ -347,7 +360,9 @@ def validate_dataframe(
             f"Expected df to be a pandas DataFrame, got {type(df).__name__}."
         )
 
-    rules = parse_yaml_rules(yaml_path)
+    rules = (
+        _missing_value_rules(df) if yaml_path is None else parse_yaml_rules(yaml_path)
+    )
     n_total = len(df)
 
     if n_total == 0:

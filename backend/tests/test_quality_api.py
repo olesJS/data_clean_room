@@ -152,3 +152,37 @@ def test_quality_endpoints_rbac(client, test_datasets, auth_tokens):
     foreign_viols = f"/api/datasets/{foreign_id}/quality-violations"
     assert client.get(foreign_rules, headers=provider_headers).status_code == 404
     assert client.get(foreign_viols, headers=provider_headers).status_code == 404
+
+
+def test_violations_without_rules_match_profile_score(client, auth_tokens):
+    """No YAML rules: missing values and duplicates count, as in the profile."""
+    headers = {"Authorization": f"Bearer {auth_tokens['provider']}"}
+    # Rows 2 and 3 have a missing value, row 4 repeats row 1
+    rows = [
+        "id, city ,amount",
+        "1,Kyiv,10",
+        "2,,20",
+        "3,Lviv,N/A",
+        "1,Kyiv,10",
+        "5,Dnipro,5",
+    ]
+    content = chr(10).join(rows)
+    upload = client.post(
+        "/api/datasets",
+        files={"file": ("gaps.csv", content.encode(), "text/csv")},
+        headers=headers,
+    )
+    assert upload.status_code == 201, upload.text
+    base = f"/api/datasets/{upload.json()['id']}"
+
+    report = client.get(f"{base}/quality-violations", headers=headers).json()
+    profile = client.get(f"{base}/profile", headers=headers).json()
+
+    assert report["score"] == profile["quality_score"] == 40.0
+    assert report["unique_violating_rows"] == 3
+    assert report["can_publish"] is True
+    assert {v["column"]: v["violation_count"] for v in report["violations"]} == {
+        " city ": 1,
+        "amount": 1,
+        "*": 1,
+    }
