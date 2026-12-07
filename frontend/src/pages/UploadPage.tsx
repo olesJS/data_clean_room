@@ -10,7 +10,7 @@ import { IconCheckCircle, IconFile, IconLock, IconUpload } from '../components/i
 import { PageHeader } from '../components/PageHeader'
 import { MAX_UPLOAD_MB } from '../config'
 
-type Stage = 'form' | 'uploading' | 'error' | 'success'
+type Stage = 'form' | 'uploading' | 'error' | 'success' | 'batch'
 type Mode = 'new' | 'version'
 
 const ALLOWED = ['.csv', '.json']
@@ -22,6 +22,16 @@ function validateFile(file: File): string | null {
   if (file.size === 0) return 'Файл порожній. Оберіть файл із даними.'
   if (file.size > MAX_UPLOAD_MB * 1024 * 1024) return `Файл завеликий. Максимальний розмір — ${MAX_UPLOAD_MB} МБ.`
   return null
+}
+
+const baseName = (name: string) => name.replace(/\.[^.]+$/, '')
+
+interface BatchItem {
+  file: File
+  state: 'waiting' | 'uploading' | 'done' | 'failed'
+  progress: number
+  error?: string
+  datasetId?: number | string
 }
 
 const formatSize = (bytes: number) =>
@@ -37,13 +47,20 @@ export default function UploadPage() {
   const [datasetId, setDatasetId] = useState('')
   const [datasets, setDatasets] = useState<DatasetVersion[] | null>(null)
   const [datasetsError, setDatasetsError] = useState<string | null>(null)
-  const [file, setFile] = useState<File | null>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [batch, setBatch] = useState<BatchItem[]>([])
   const [fileProblem, setFileProblem] = useState<string | null>(null)
   const [errors, setErrors] = useState<{ name?: string; dataset?: string; file?: string }>({})
   const [progress, setProgress] = useState(0)
   const [apiError, setApiError] = useState<string | null>(null)
   const [result, setResult] = useState<UploadResult | null>(null)
   const [dragOver, setDragOver] = useState(false)
+
+  // Один файл іде звичайним шляхом, кілька — пакетом, кожен окремим набором
+  const file = files.length === 1 ? files[0] : null
+  const isBatch = files.length > 1
+  const batchRunning = batch.some((i) => i.state === 'waiting' || i.state === 'uploading')
+  const batchDone = batch.filter((i) => i.state === 'done').length
 
   // Існуючі набори для вибору «нова версія»: по одному на dataset_id.
   const options = useMemo(() => {
@@ -65,6 +82,8 @@ export default function UploadPage() {
   const selectMode = (m: Mode) => {
     setMode(m)
     setErrors({})
+    // Нова версія — це завжди один файл
+    if (m === 'version') setFiles((current) => current.slice(0, 1))
     if (m === 'version') {
       if (!datasets) loadDatasets()
     } else {
@@ -81,44 +100,82 @@ export default function UploadPage() {
 
   const clearInput = () => { if (inputRef.current) inputRef.current.value = '' }
 
-  const pickFile = (f: File | undefined) => {
-    if (!f) return
-    const problem = validateFile(f)
-    if (problem) {
-      setFile(null)
-      setFileProblem(problem)
-      clearInput()
-      return
-    }
-    setFileProblem(null)
-    setFile(f)
+  const pickFiles = (list: FileList | null | undefined) => {
+    const picked = Array.from(list ?? [])
+    if (!picked.length) return
+    const problems: string[] = []
+    const valid = picked.filter((f) => {
+      const problem = validateFile(f)
+      if (problem) problems.push(picked.length > 1 ? `${f.name}: ${problem}` : problem)
+      return !problem
+    })
+    setFileProblem(problems.join(' ') || null)
+    clearInput()
+    if (!valid.length) return
+
+    // У формі нові файли додаються до вибраних, після помилки — замінюють їх
+    const kept = stage === 'form' && mode === 'new' ? files : []
+    const added = valid.filter((f) => !kept.some((k) => k.name === f.name && k.size === f.size))
+    const next = mode === 'version' ? valid.slice(0, 1) : [...kept, ...added]
+    setFiles(next)
     setStage('form')
     setApiError(null)
     setErrors((e) => ({ ...e, file: undefined }))
-    if (mode === 'new' && !name.trim()) setName(f.name.replace(/\.[^.]+$/, ''))
+    if (mode === 'new' && next.length === 1 && !name.trim()) setName(baseName(next[0].name))
   }
 
-  const removeFile = () => { setFile(null); setFileProblem(null); clearInput() }
+  const removeFile = (target: File) => {
+    setFiles((current) => current.filter((f) => f !== target))
+    setFileProblem(null)
+    clearInput()
+  }
 
   const resetAll = () => {
-    setStage('form'); setMode('new'); setName(''); setDatasetId(''); setFile(null); setFileProblem(null)
+    setStage('form'); setMode('new'); setName(''); setDatasetId(''); setFiles([]); setBatch([]); setFileProblem(null)
     setErrors({}); setProgress(0); setApiError(null); setResult(null); clearInput()
   }
 
   const handleDrop = (e: DragEvent) => {
     e.preventDefault()
     setDragOver(false)
-    pickFile(e.dataTransfer.files[0])
+    pickFiles(e.dataTransfer.files)
+  }
+
+  const uploadBatch = async () => {
+    setStage('batch')
+    setBatch(files.map((f) => ({ file: f, state: 'waiting', progress: 0 })))
+    const update = (index: number, patch: Partial<BatchItem>) =>
+      setBatch((items) => items.map((item, i) => (i === index ? { ...item, ...patch } : item)))
+
+    // По черзі: помилка одного файлу не зупиняє решту
+    for (const [index, f] of files.entries()) {
+      update(index, { state: 'uploading' })
+      try {
+        const res = await uploadDataset({
+          name: baseName(f.name),
+          file: f,
+          onProgress: (percent) => update(index, { progress: percent }),
+        })
+        update(index, { state: 'done', datasetId: res.dataset_id ?? res.id })
+      } catch (err) {
+        update(index, { state: 'failed', error: err instanceof Error ? err.message : 'Не вдалося імпортувати файл.' })
+      }
+    }
   }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     const next: typeof errors = {}
-    if (mode === 'new' && !name.trim()) next.name = 'Вкажіть назву набору'
+    if (mode === 'new' && !isBatch && !name.trim()) next.name = 'Вкажіть назву набору'
     if (mode === 'version' && !datasetId) next.dataset = 'Оберіть існуючий набір'
-    if (!file) next.file = 'Оберіть файл CSV або JSON'
+    if (!files.length) next.file = 'Оберіть файл CSV або JSON'
     setErrors(next)
-    if (Object.keys(next).length || !file) return
+    if (Object.keys(next).length) return
+    if (isBatch) {
+      await uploadBatch()
+      return
+    }
+    if (!file) return
 
     setStage('uploading')
     setProgress(0)
@@ -140,6 +197,7 @@ export default function UploadPage() {
 
   const subtitle =
     stage === 'error' ? 'Файл не імпортовано.'
+    : stage === 'batch' ? 'Кожен файл імпортується як окремий набір'
     : stage === 'success' ? 'Сира версія зберігається без змін, а подію записано в журнал аудиту'
     : 'Оберіть набір і файл. Формат та розмір перевіряються до надсилання.'
 
@@ -158,13 +216,17 @@ export default function UploadPage() {
   return (
     <>
       <PageHeader title="Імпорт даних" subtitle={subtitle} />
-      <input ref={inputRef} type="file" accept=".csv,.json" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
+      <input ref={inputRef} type="file" accept=".csv,.json" multiple={mode === 'new'} hidden onChange={(e) => pickFiles(e.target.files)} />
 
       {stage === 'form' && (
         <form className="upload" onSubmit={handleSubmit} noValidate>
           <section className="card">
             <h3>Відомості про набір даних</h3>
-            <Field label="Назва набору *" placeholder="Введіть назву набору даних" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} disabled={mode === 'version'} />
+            {isBatch ? (
+              <Alert tone="info">Вибрано кілька файлів: кожен стане окремим набором із назвою файлу.</Alert>
+            ) : (
+              <Field label="Назва набору *" placeholder="Введіть назву набору даних" value={name} onChange={(e) => setName(e.target.value)} error={errors.name} disabled={mode === 'version'} />
+            )}
             <fieldset className="radio-group">
               <legend>Дія *</legend>
               <label className="radio-card">
@@ -189,34 +251,39 @@ export default function UploadPage() {
             )}
           </section>
 
-          {file ? (
-            <div className="file-card">
+          {files.map((f) => (
+            <div className="file-card" key={`${f.name}|${f.size}`}>
               <div className="file-card__row">
                 <span className="file-card__icon"><IconFile /></span>
                 <span className="file-card__text">
-                  <span className="file-card__name">{file.name}</span>
-                  <span className="file-card__meta">{fileMeta}</span>
+                  <span className="file-card__name">{f.name}</span>
+                  <span className="file-card__meta">{formatSize(f.size)} · {extOf(f.name).slice(1).toUpperCase()}</span>
                 </span>
-                <Button variant="danger-soft" onClick={removeFile}>Видалити</Button>
+                <Button variant="danger-soft" onClick={() => removeFile(f)}>Видалити</Button>
               </div>
-              <Alert tone="success">Формат {extOf(file.name).slice(1).toUpperCase()} підтверджено · Розмір в межах ліміту ({MAX_UPLOAD_MB} МБ)</Alert>
+              <Alert tone="success">Формат {extOf(f.name).slice(1).toUpperCase()} підтверджено · Розмір в межах ліміту ({MAX_UPLOAD_MB} МБ)</Alert>
             </div>
-          ) : (
+          ))}
+          {files.length === 0 ? (
             <div className={`dropzone${dragOver ? ' is-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
               <IconUpload size={40} />
-              <p className="dropzone__title">Перетягніть файл сюди</p>
-              <p>або оберіть його на комп’ютері</p>
-              <Button variant="secondary" onClick={() => inputRef.current?.click()}>Обрати файл</Button>
-              <p className="caption">Формати: CSV, JSON · до {MAX_UPLOAD_MB} МБ</p>
+              <p className="dropzone__title">{mode === 'new' ? 'Перетягніть файли сюди' : 'Перетягніть файл сюди'}</p>
+              <p>або оберіть на комп’ютері</p>
+              <Button variant="secondary" onClick={() => inputRef.current?.click()}>{mode === 'new' ? 'Обрати файли' : 'Обрати файл'}</Button>
+              <p className="caption">Формати: CSV, JSON · до {MAX_UPLOAD_MB} МБ кожен</p>
             </div>
-          )}
+          ) : mode === 'new' ? (
+            <div className={`dropzone${dragOver ? ' is-over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDragOver(true) }} onDragLeave={() => setDragOver(false)} onDrop={handleDrop}>
+              <Button variant="secondary" onClick={() => inputRef.current?.click()}>Додати ще файли</Button>
+            </div>
+          ) : null}
 
           {fileProblem && <Alert tone="error" title="Файл не підходить">{fileProblem}</Alert>}
-          {errors.file && !file && !fileProblem && <Alert tone="error">{errors.file}</Alert>}
+          {errors.file && !files.length && !fileProblem && <Alert tone="error">{errors.file}</Alert>}
 
           <div className="actions">
             <Button variant="secondary" onClick={resetAll}>Скасувати</Button>
-            <Button type="submit">Імпортувати</Button>
+            <Button type="submit">{isBatch ? `Імпортувати (${files.length})` : 'Імпортувати'}</Button>
           </div>
         </form>
       )}
@@ -256,6 +323,44 @@ export default function UploadPage() {
             <Button onClick={() => inputRef.current?.click()}>Обрати інший файл</Button>
             <Button variant="secondary" onClick={resetAll}>Скасувати</Button>
           </div>
+        </div>
+      )}
+
+      {stage === 'batch' && (
+        <div className="upload">
+          {!batchRunning && (
+            <Alert tone={batchDone === batch.length ? 'success' : 'error'}>
+              Імпортовано файлів: {batchDone} з {batch.length}
+            </Alert>
+          )}
+          {batch.map((item) => (
+            <div className="file-card" key={`${item.file.name}|${item.file.size}`}>
+              <div className="file-card__row">
+                <span className={`file-card__icon${item.state === 'failed' ? ' file-card__icon--bad' : ''}`}><IconFile /></span>
+                <span className="file-card__text">
+                  <span className="file-card__name">{item.file.name}</span>
+                  <span className="file-card__meta">
+                    {item.state === 'waiting' && 'У черзі'}
+                    {item.state === 'uploading' && `Надсилання · ${item.progress}%`}
+                    {item.state === 'done' && 'Завантажено'}
+                    {item.state === 'failed' && 'Не імпортовано'}
+                  </span>
+                </span>
+                {item.state === 'done' && !batchRunning && item.datasetId !== undefined && (
+                  <Button variant="secondary" onClick={() => navigate(`/datasets/${item.datasetId}`)}>Профіль</Button>
+                )}
+              </div>
+              {item.error && <Alert tone="error">{item.error}</Alert>}
+            </div>
+          ))}
+          {batchRunning ? (
+            <Alert tone="info">Не закривайте вкладку до завершення завантаження</Alert>
+          ) : (
+            <div className="actions">
+              <Button variant="secondary" onClick={resetAll}>Завантажити ще</Button>
+              <Button onClick={() => navigate('/datasets')}>До списку наборів</Button>
+            </div>
+          )}
         </div>
       )}
 
