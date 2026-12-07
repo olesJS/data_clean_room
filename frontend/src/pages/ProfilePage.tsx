@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { fetchDatasetProfile, fetchDatasets, toColumnDataType } from '../api/datasets'
 import type { ColumnDataType, DatasetProfileResponse, DatasetVersion, ExpireResult } from '../api/types'
@@ -395,13 +395,13 @@ export default function ProfilePage() {
                 <table className="table table--profile">
                   <thead>
                     <tr>
-                      <th style={{ width: '36px' }} aria-label="Розгорнути" />
+                      <th aria-label="Розгорнути" />
                       <th scope="col">Назва колонки</th>
                       <th scope="col">Тип</th>
                       <th scope="col">Пропуски (Nulls)</th>
                       <th scope="col">Унікальні</th>
                       <th scope="col">Викиди (IQR)</th>
-                      <th scope="col">Статистика (Мін / Макс / Сер.)</th>
+                      <th scope="col">Статистика</th>
                       <th scope="col">Розподіл</th>
                       <th scope="col">PII статус</th>
                     </tr>
@@ -421,165 +421,159 @@ export default function ProfilePage() {
                         const hasHistogram = col.histogram !== null
 
                         return (
-                          <tr key={col.name} className="profile-row-group">
-                            <td colSpan={9} style={{ padding: 0, border: 0 }}>
-                              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                                <tbody>
-                                  <tr className={`profile-row${isExpanded ? ' is-expanded' : ''}`}>
-                                    <td style={{ width: '36px', textAlign: 'center' }}>
-                                      {hasHistogram ? (
-                                        <button
-                                          type="button"
-                                          className="btn-icon-toggle"
-                                          onClick={() => toggleExpand(col.name)}
-                                          aria-expanded={isExpanded}
-                                          title={isExpanded ? 'Згорнути гістограму' : 'Розгорнути гістограму'}
-                                        >
-                                          {isExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
-                                        </button>
-                                      ) : (
-                                        <span className="cell-muted" style={{ fontSize: '11px' }}>—</span>
-                                      )}
-                                    </td>
+                          <Fragment key={col.name}>
+                            <tr className={`profile-row${isExpanded ? ' is-expanded' : ''}`}>
+                              <td style={{ textAlign: 'center' }}>
+                                {hasHistogram ? (
+                                  <button
+                                    type="button"
+                                    className="btn-icon-toggle"
+                                    onClick={() => toggleExpand(col.name)}
+                                    aria-expanded={isExpanded}
+                                    title={isExpanded ? 'Згорнути гістограму' : 'Розгорнути гістограму'}
+                                  >
+                                    {isExpanded ? <IconChevronUp size={16} /> : <IconChevronDown size={16} />}
+                                  </button>
+                                ) : (
+                                  <span className="cell-muted" style={{ fontSize: '11px' }}>—</span>
+                                )}
+                              </td>
 
-                                    <td>
-                                      <div className="col-name-cell">
-                                        <strong className="col-name-cell__title">{col.name}</strong>
-                                        {col.is_pii && (
-                                          <span className="badge badge--pii-pill" title="Виявлено персональні дані">
-                                            <IconShield size={11} />
-                                            PII
-                                          </span>
-                                        )}
-                                      </div>
-                                    </td>
-
-                                    <td>
-                                      <TypeBadge type={col.type} />
-                                    </td>
-
-                                    <td>
-                                      <div className="cell-metric">
-                                        <span className={`cell-metric__value${hasNulls ? ' is-warn' : ''}`}>
-                                          {col.null_count} ({col.null_percentage.toFixed(1)}%)
-                                        </span>
-                                        {hasNulls && (
-                                          <div className="cell-metric__bar" title={`Пропуски: ${col.null_percentage}%`}>
-                                            <div
-                                              className="cell-metric__bar-fill"
-                                              style={{ width: `${Math.min(100, Math.max(8, col.null_percentage))}%` }}
-                                            />
-                                          </div>
-                                        )}
-                                      </div>
-                                    </td>
-
-                                    <td>
-                                      <div className="cell-two">
-                                        <span className="cell-strong">{col.unique_count.toLocaleString('uk-UA')}</span>
-                                        <small className="cell-muted">
-                                          {profile.summary.total_rows > 0
-                                            ? `${((col.unique_count / profile.summary.total_rows) * 100).toFixed(1)}% унікальності`
-                                            : ''}
-                                        </small>
-                                      </div>
-                                    </td>
-
-                                    <td>
-                                      {hasOutliers ? (
-                                        <span className="badge badge--attention" title="Статистичні викиди за методом IQR (міжквартильний розмах)">
-                                          <IconAlert size={12} />
-                                          {col.outliers_count} викидів
-                                        </span>
-                                      ) : (
-                                        <span className="cell-muted">0</span>
-                                      )}
-                                    </td>
-
-                                    <td>
-                                      {col.type === 'numeric' || col.type === 'datetime' ? (
-                                        <div className="cell-stats">
-                                          <div>
-                                            <span className="cell-muted">Мін:</span>{' '}
-                                            <strong>{typeof col.min === 'number' ? col.min.toLocaleString('uk-UA') : col.min ?? '—'}</strong>
-                                          </div>
-                                          {col.mean !== null && (
-                                            <div>
-                                              <span className="cell-muted">Сер:</span>{' '}
-                                              <strong>{col.mean.toLocaleString('uk-UA')}</strong>
-                                            </div>
-                                          )}
-                                          <div>
-                                            <span className="cell-muted">Макс:</span>{' '}
-                                            <strong>{typeof col.max === 'number' ? col.max.toLocaleString('uk-UA') : col.max ?? '—'}</strong>
-                                          </div>
-                                        </div>
-                                      ) : (
-                                        <span className="cell-muted">—</span>
-                                      )}
-                                    </td>
-
-                                    <td>
-                                      {hasHistogram && col.histogram ? (
-                                        <div
-                                          className="cell-histogram-preview"
-                                          onClick={() => toggleExpand(col.name)}
-                                          role="button"
-                                          tabIndex={0}
-                                          onKeyDown={(e) => {
-                                            if (e.key === 'Enter' || e.key === ' ') toggleExpand(col.name)
-                                          }}
-                                          title="Натисніть для перегляду повної гістограми"
-                                        >
-                                          <Histogram data={col.histogram} columnName={col.name} variant="mini" />
-                                        </div>
-                                      ) : (
-                                        <span className="cell-muted">—</span>
-                                      )}
-                                    </td>
-
-                                    <td>
-                                      {col.is_pii ? (
-                                        <div className="pii-cell">
-                                          <span className="badge badge--pii">
-                                            {col.pii_type ?? 'PII'}
-                                          </span>
-                                          {col.pii_confidence !== null && (
-                                            <small className="cell-muted">
-                                              conf: {Math.round(col.pii_confidence * 100)}%
-                                            </small>
-                                          )}
-                                        </div>
-                                      ) : (
-                                        <span className="cell-muted" title="Персональних даних не знайдено">
-                                          <IconCheck size={14} /> Ні
-                                        </span>
-                                      )}
-                                    </td>
-                                  </tr>
-
-                                  {/* Розгорнутий рядок з повною гістограмою */}
-                                  {isExpanded && col.histogram && (
-                                    <tr className="profile-expanded-row">
-                                      <td colSpan={9}>
-                                        <div className="expanded-histogram-box">
-                                          <Histogram
-                                            data={col.histogram}
-                                            columnName={col.name}
-                                            min={col.min}
-                                            max={col.max}
-                                            mean={col.mean}
-                                            outliersCount={col.outliers_count}
-                                            variant="card"
-                                          />
-                                        </div>
-                                      </td>
-                                    </tr>
+                              <td>
+                                <div className="col-name-cell">
+                                  <strong className="col-name-cell__title">{col.name}</strong>
+                                  {col.is_pii && (
+                                    <span className="badge badge--pii-pill" title="Виявлено персональні дані">
+                                      <IconShield size={11} />
+                                      PII
+                                    </span>
                                   )}
-                                </tbody>
-                              </table>
-                            </td>
-                          </tr>
+                                </div>
+                              </td>
+
+                              <td>
+                                <TypeBadge type={col.type} />
+                              </td>
+
+                              <td>
+                                <div className="cell-metric">
+                                  <span className={`cell-metric__value${hasNulls ? ' is-warn' : ''}`}>
+                                    {col.null_count} ({col.null_percentage.toFixed(1)}%)
+                                  </span>
+                                  {hasNulls && (
+                                    <div className="cell-metric__bar" title={`Пропуски: ${col.null_percentage}%`}>
+                                      <div
+                                        className="cell-metric__bar-fill"
+                                        style={{ width: `${Math.min(100, Math.max(8, col.null_percentage))}%` }}
+                                      />
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+
+                              <td>
+                                <div className="cell-two">
+                                  <span className="cell-strong">{col.unique_count.toLocaleString('uk-UA')}</span>
+                                  <small className="cell-muted">
+                                    {profile.summary.total_rows > 0
+                                      ? `${((col.unique_count / profile.summary.total_rows) * 100).toFixed(1)}% унікальності`
+                                      : ''}
+                                  </small>
+                                </div>
+                              </td>
+
+                              <td>
+                                {hasOutliers ? (
+                                  <span className="badge badge--attention" title="Статистичні викиди за методом IQR (міжквартильний розмах)">
+                                    <IconAlert size={12} />
+                                    {col.outliers_count} викидів
+                                  </span>
+                                ) : (
+                                  <span className="cell-muted">0</span>
+                                )}
+                              </td>
+
+                              <td>
+                                {col.type === 'numeric' || col.type === 'datetime' ? (
+                                  <div className="cell-stats">
+                                    <div>
+                                      <span className="cell-muted">Мін:</span>{' '}
+                                      <strong>{typeof col.min === 'number' ? col.min.toLocaleString('uk-UA') : col.min ?? '—'}</strong>
+                                    </div>
+                                    {col.mean !== null && (
+                                      <div>
+                                        <span className="cell-muted">Сер:</span>{' '}
+                                        <strong>{col.mean.toLocaleString('uk-UA')}</strong>
+                                      </div>
+                                    )}
+                                    <div>
+                                      <span className="cell-muted">Макс:</span>{' '}
+                                      <strong>{typeof col.max === 'number' ? col.max.toLocaleString('uk-UA') : col.max ?? '—'}</strong>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <span className="cell-muted">—</span>
+                                )}
+                              </td>
+
+                              <td>
+                                {hasHistogram && col.histogram ? (
+                                  <div
+                                    className="cell-histogram-preview"
+                                    onClick={() => toggleExpand(col.name)}
+                                    role="button"
+                                    tabIndex={0}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') toggleExpand(col.name)
+                                    }}
+                                    title="Натисніть для перегляду повної гістограми"
+                                  >
+                                    <Histogram data={col.histogram} columnName={col.name} variant="mini" />
+                                  </div>
+                                ) : (
+                                  <span className="cell-muted">—</span>
+                                )}
+                              </td>
+
+                              <td>
+                                {col.is_pii ? (
+                                  <div className="pii-cell">
+                                    <span className="badge badge--pii">
+                                      {col.pii_type ?? 'PII'}
+                                    </span>
+                                    {col.pii_confidence !== null && (
+                                      <small className="cell-muted">
+                                        conf: {Math.round(col.pii_confidence * 100)}%
+                                      </small>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="cell-muted" title="Персональних даних не знайдено">
+                                    <IconCheck size={14} /> Ні
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+
+                            {/* Розгорнутий рядок з повною гістограмою */}
+                            {isExpanded && col.histogram && (
+                              <tr className="profile-expanded-row">
+                                <td colSpan={9}>
+                                  <div className="expanded-histogram-box">
+                                    <Histogram
+                                      data={col.histogram}
+                                      columnName={col.name}
+                                      min={col.min}
+                                      max={col.max}
+                                      mean={col.mean}
+                                      outliersCount={col.outliers_count}
+                                      variant="card"
+                                    />
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         )
                       })
                     )}

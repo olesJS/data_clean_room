@@ -69,7 +69,7 @@ export default function DatasetsPage() {
         key: 'name',
         header: 'Назва набору',
         render: (r) => (
-          <Link to={`/datasets/${r.dataset_id}`} className="cell-link" title="Перейти до звіту профілювання">
+          <Link to={`/datasets/${r.dataset_id}`} className="cell-link" title={`${r.file_name} — перейти до звіту профілювання`}>
             <span className="cell-strong">{r.file_name}</span>
           </Link>
         ),
@@ -114,7 +114,7 @@ export default function DatasetsPage() {
           const isExpired = r.status === 'Expired'
           const canStewardExpire = isSteward && r.status === 'Published'
           return (
-            <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="row-actions">
               <Link to={`/datasets/${r.dataset_id}`} className="btn btn--secondary btn--sm">
                 Профіль
               </Link>
@@ -124,8 +124,8 @@ export default function DatasetsPage() {
               {canStewardExpire && (
                 <Button
                   variant="secondary"
+                  className="btn--sm btn--danger-outline"
                   onClick={() => setExpireTarget({ id: r.dataset_id, name: r.dataset_name || r.file_name })}
-                  style={{ padding: '4px 10px', fontSize: '12px', color: 'var(--color-danger)', borderColor: 'var(--color-danger)' }}
                   title="Достроково видалити файли набору (UC-13)"
                 >
                   <IconTrash size={13} />
@@ -198,7 +198,9 @@ export default function DatasetsPage() {
       )}
       {loaded && !empty && (
         <>
-          <Table columns={columns} rows={rows} getKey={(r) => r.id} />
+          <div className="datasets-table">
+            <Table columns={columns} rows={rows} getKey={(r) => r.id} />
+          </div>
           <p className="caption">Примітки: ≥80 — «Висока якість», 50–79 — «Середня якість», &lt;50 — «Низька якість». Термін зберігання &lt; 7 днів підсвічується.</p>
         </>
       )}
