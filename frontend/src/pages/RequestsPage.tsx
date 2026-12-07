@@ -200,108 +200,111 @@ export default function RequestsPage() {
           )}
         </div>
       ) : (
-        <div className="card" style={{ marginTop: 'var(--space-5)', overflow: 'hidden' }}>
-          <div className="table-responsive">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th style={{ width: '60px' }}>#</th>
-                  <th>Набір даних</th>
-                  {!isConsumer && <th>Споживач</th>}
-                  <th>Мета використання</th>
-                  <th>Дата створення</th>
-                  <th>Статус</th>
-                  <th>Коментар Data Steward</th>
-                  <th style={{ textAlign: 'right' }}>Дії</th>
-                </tr>
-              </thead>
-              <tbody>
-                {requests.map((req) => {
-                  const statusStr = String(req.status).toLowerCase()
-                  const isApproved = statusStr === 'approved' || statusStr === 'downloaded'
-                  const isPending = statusStr === 'pending' || statusStr === 'requested'
-                  const isDownloading = downloadingId === req.id
-                  const isDownloaded = statusStr === 'downloaded' || downloadSuccess === req.id
+        <div
+          className={`table-wrap${isConsumer ? '' : ' requests-table--incoming'}`}
+          style={{ marginTop: 'var(--space-5)' }}
+        >
+          <table className="table">
+            <thead>
+              <tr>
+                <th style={{ width: '60px' }}>#</th>
+                <th>Набір даних</th>
+                {!isConsumer && <th>Споживач</th>}
+                <th>Мета використання</th>
+                <th>Дата створення</th>
+                <th>Статус</th>
+                <th>Коментар</th>
+                <th style={{ textAlign: 'right' }}>Дії</th>
+              </tr>
+            </thead>
+            <tbody>
+              {requests.map((req) => {
+                const statusStr = String(req.status).toLowerCase()
+                const isApproved = statusStr === 'approved' || statusStr === 'downloaded'
+                const isPending = statusStr === 'pending' || statusStr === 'requested'
+                const isDownloading = downloadingId === req.id
+                const isDownloaded = statusStr === 'downloaded' || downloadSuccess === req.id
 
-                  return (
-                    <tr key={req.id}>
-                      <td className="caption" style={{ fontWeight: 600 }}>
-                        {req.id}
-                      </td>
+                return (
+                  <tr key={req.id}>
+                    <td className="caption" style={{ fontWeight: 600 }}>
+                      {req.id}
+                    </td>
+                    <td>
+                      <strong>{req.dataset_name ?? `Набір #${req.dataset_id}`}</strong>
+                    </td>
+                    {!isConsumer && (
                       <td>
-                        <strong>{req.dataset_name ?? `Набір #${req.dataset_id}`}</strong>
+                        <span className="caption">{req.consumer_email ?? req.consumer_id}</span>
                       </td>
-                      {!isConsumer && (
-                        <td>
-                          <span className="caption">{req.consumer_email ?? req.consumer_id}</span>
-                        </td>
+                    )}
+                    <td>
+                      <span className="purpose-tag">{getPurposeLabel(req.purpose)}</span>
+                    </td>
+                    <td className="caption">
+                      {req.created_at ? new Date(req.created_at).toLocaleDateString('uk-UA') : '—'}
+                    </td>
+                    <td>
+                      <ExchangeStatusBadge value={req.status} />
+                    </td>
+                    <td>
+                      {req.review_comment ? (
+                        <span className="review-comment">{req.review_comment}</span>
+                      ) : (
+                        <span className="caption text-muted">—</span>
                       )}
-                      <td>
-                        <span className="purpose-tag">{getPurposeLabel(req.purpose)}</span>
-                      </td>
-                      <td className="caption">
-                        {req.created_at ? new Date(req.created_at).toLocaleDateString('uk-UA') : '—'}
-                      </td>
-                      <td>
-                        <ExchangeStatusBadge value={req.status} />
-                      </td>
-                      <td>
-                        {req.review_comment ? (
-                          <span className="review-comment">{req.review_comment}</span>
-                        ) : (
-                          <span className="caption text-muted">—</span>
-                        )}
-                      </td>
-                      <td style={{ textAlign: 'right' }}>
-                        {isConsumer && isApproved && (
-                          <Button
-                            variant={isDownloaded ? 'secondary' : 'primary'}
-                            onClick={() => handleDownload(req)}
-                            disabled={isDownloading}
-                            title="Завантажити clean-копію набору"
-                          >
-                            <IconDownload size={14} className={isDownloading ? 'icon-spin' : ''} />
-                            <span>
-                              {isDownloading
-                                ? 'Завантаження...'
-                                : isDownloaded
-                                  ? 'Завантажити ще раз'
-                                  : 'Завантажити'}
-                            </span>
-                          </Button>
-                        )}
-                        {isConsumer && isPending && (
-                          <span className="caption text-muted" title="Запит очікує схвалення">
-                            Очікує рішення
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      {isConsumer && isApproved && (
+                        <Button
+                          variant={isDownloaded ? 'secondary' : 'primary'}
+                          className="btn--sm"
+                          onClick={() => handleDownload(req)}
+                          disabled={isDownloading}
+                          title="Завантажити clean-копію набору"
+                        >
+                          <IconDownload size={14} className={isDownloading ? 'icon-spin' : ''} />
+                          <span>
+                            {isDownloading
+                              ? 'Завантаження...'
+                              : isDownloaded
+                                ? 'Завантажити ще раз'
+                                : 'Завантажити'}
                           </span>
-                        )}
-                        {isConsumer && statusStr === 'rejected' && (
-                          <span className="caption text-danger" title="Запит відхилено">
-                            Відхилено
-                          </span>
-                        )}
-                        {isConsumer && statusStr === 'expired' && (
-                          <Button
-                            variant="secondary"
-                            disabled
-                            title="Набір видалено після терміну зберігання"
-                          >
-                            <IconDownload size={14} />
-                            <span>Видалено</span>
-                          </Button>
-                        )}
-                        {!isConsumer && (
-                          <Link to="/access" className="btn btn--secondary btn--sm">
-                            Переглянути в черзі
-                          </Link>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </Button>
+                      )}
+                      {isConsumer && isPending && (
+                        <span className="caption text-muted" title="Запит очікує схвалення">
+                          Очікує рішення
+                        </span>
+                      )}
+                      {isConsumer && statusStr === 'rejected' && (
+                        <span className="caption text-danger" title="Запит відхилено">
+                          Відхилено
+                        </span>
+                      )}
+                      {isConsumer && statusStr === 'expired' && (
+                        <Button
+                          variant="secondary"
+                          disabled
+                          className="btn--sm"
+                          title="Набір видалено після терміну зберігання"
+                        >
+                          <IconDownload size={14} />
+                          <span>Видалено</span>
+                        </Button>
+                      )}
+                      {!isConsumer && (
+                        <Link to="/access" className="btn btn--secondary btn--sm">
+                          Переглянути в черзі
+                        </Link>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       )}
     </div>

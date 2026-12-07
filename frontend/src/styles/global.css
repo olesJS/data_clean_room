@@ -67,6 +67,7 @@ p { margin: 0; }
   border: 1px solid var(--color-primary); border-radius: var(--radius-sm);
   font: inherit; font-size: 16px; cursor: pointer; text-decoration: none;
   background: var(--color-primary); color: var(--color-white);
+  white-space: nowrap;
 }
 .btn:hover:not(:disabled) { opacity: 0.9; }
 .btn:disabled { opacity: 1; background: #cbcbcb; border-color: #bdbdbd; color: #6b7280; cursor: not-allowed; }
@@ -983,6 +984,9 @@ p { margin: 0; }
   border-radius: var(--radius-sm);
   background: var(--sky-bg);
   color: var(--sky-text);
+  max-width: 320px;
+  white-space: normal;
+  line-height: 1.4;
 }
 
 /* Review comment */
@@ -1084,3 +1088,16 @@ p { margin: 0; }
 /* Кнопка-контур для небезпечної дії */
 .btn--danger-outline { color: var(--color-danger); border-color: var(--color-danger); background: var(--color-white); }
 .btn--danger-outline:hover:not(:disabled) { background: var(--danger-soft); opacity: 1; }
+
+/* Сторінка запитів */
+.requests-page .table th { white-space: nowrap; }
+/* ширина за текстом, але не більше 220px: колонка не стискає тег у вузький стовпчик */
+.requests-page .purpose-tag { width: max-content; max-width: 220px; }
+/* У Provider на колонку більше: ущільнюємо, щоб «Дії» не ховались за прокруткою */
+.requests-page .requests-table--incoming th,
+.requests-page .requests-table--incoming td { padding-left: 10px; padding-right: 10px; }
+.requests-page .requests-table--incoming .purpose-tag { max-width: 170px; }
+.requests-page .requests-table--incoming .badge { white-space: normal; max-width: 140px; }
+.requests-page .requests-table--incoming .badge__dot { flex-shrink: 0; }
+.text-muted { color: var(--color-neutral); }
+.text-danger { color: var(--color-danger); }
