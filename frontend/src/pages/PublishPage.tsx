@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { fetchDatasets } from '../api/datasets'
@@ -96,6 +96,14 @@ export default function PublishPage() {
   const isPublished = dataset?.status === 'Published' || Boolean(publishedResult)
   // Поки статус набору невідомий, посилання на анонімізацію не показуємо
   const canEditAnonymization = dataset !== null && !isPublished && !isExpired
+
+  // Кнопка публікації внизу сторінки, а повідомлення про успіх угорі
+  const successRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (publishedResult) {
+      successRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [publishedResult])
 
   // Завантаження базових даних про набір
   const loadData = useCallback(async () => {
@@ -260,7 +268,7 @@ export default function PublishPage() {
 
       {/* Повідомлення про успішну публікацію */}
       {publishedResult && (
-        <div className="card published-success-card" style={{ borderColor: 'var(--color-success)', background: 'var(--success-bg)' }}>
+        <div ref={successRef} className="card published-success-card" style={{ borderColor: 'var(--color-success)', background: 'var(--success-bg)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-success)', flexShrink: 0 }}>
               <IconCheckCircle size={32} />
@@ -614,7 +622,9 @@ export default function PublishPage() {
                 <IconAlert size={20} style={{ color: 'var(--color-warning)' }} />
               )}
               <span style={{ fontWeight: 600, color: gate.allowed ? 'var(--success-text)' : 'var(--warning-text)' }}>
-                {gate.allowed
+                {isPublished
+                  ? 'Набір уже опубліковано.'
+                  : gate.allowed
                   ? 'Усі критерії воріт виконано. Набір готовий до публікації!'
                   : 'Публікацію заблоковано воротами безпеки. Усуньте вказані зауваження для публікації.'}
               </span>
@@ -640,7 +650,7 @@ export default function PublishPage() {
                 onClick={handlePublish}
                 disabled={!canPublish}
               >
-                {publishing ? 'Публікація…' : 'Опублікувати набір даних'}
+                {publishing ? 'Публікація…' : isPublished ? 'Опубліковано' : 'Опублікувати набір даних'}
               </Button>
             </>
           )}

@@ -150,8 +150,8 @@ def get_dataset_quality_violations(
     if rules_path and rules_path.exists():
         report = validate_dataframe(df, rules_path)
     else:
-        # Fallback evaluation with empty rules (only duplicate check)
-        report = validate_dataframe(df, [])
+        # No YAML rules: same baseline as the profile (PO decision 2)
+        report = validate_dataframe(df, None)
 
     # Format report matching frontend QualityReport contract
     score = report.get("Score", report.get("score", 100.0))
