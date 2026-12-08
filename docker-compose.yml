@@ -54,30 +54,5 @@ services:
     depends_on:
       - backend
 
-  # Одноразовий сервіс: після старту backend друкує посилання в термінал
-  links:
-    image: alpine:3.20
-    container_name: app_links
-    restart: "no"
-    depends_on:
-      backend:
-        condition: service_healthy
-      frontend:
-        condition: service_started
-    command:
-      - sh
-      - -c
-      - |
-        echo ""
-        echo "=============================================="
-        echo "  Data Clean Room запущено"
-        echo "  Застосунок : http://localhost"
-        echo "  API        : http://localhost:8000"
-        echo "  Swagger UI : http://localhost:8000/docs"
-        echo "  Health     : http://localhost:8000/health"
-        echo "  PostgreSQL : localhost:5432"
-        echo "=============================================="
-        echo ""
-
 volumes:
   postgres_data:
