@@ -1,0 +1,30 @@
+/* Журнал аудиту (UC-11) */
+.audit { display: flex; flex-direction: column; gap: var(--space-6); }
+.audit .card--table-section { gap: 0; }
+
+.audit-toolbar { align-items: flex-end; flex-wrap: wrap; }
+.audit-toolbar .filter-select-label { flex-direction: column; align-items: flex-start; gap: var(--space-1); font-size: 12px; font-weight: var(--fw-medium); }
+.audit-toolbar .filter-select { min-width: 150px; font-size: 14px; font-weight: var(--fw-regular, 400); color: var(--color-primary); }
+.audit-toolbar .filter-select:focus { border-color: var(--color-info); outline: none; }
+.audit-toolbar__actions { display: flex; gap: var(--space-2); align-items: center; }
+.audit-toolbar__actions .btn { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+
+.audit-table { overflow-x: auto; }
+.audit-table .table-wrap { border: 0; border-radius: 0; }
+.audit-table th, .audit-table td { white-space: nowrap; }
+.audit-time { font-variant-numeric: tabular-nums; }
+.audit-actor { color: var(--color-text-muted); }
+.audit-action {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px;
+  padding: 2px var(--space-2); background: var(--color-light); border: 1px solid var(--color-line); border-radius: 6px;
+}
+.audit-object { display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+
+.badge--danger { background: var(--danger-bg); color: var(--danger-text); }
+.badge--danger .badge__dot { background: var(--color-danger); }
+
+.audit-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-3) var(--space-4); border-top: 1px solid var(--color-line); background: var(--color-light); font-size: 14px;
+}
+.audit-pager { display: flex; align-items: center; gap: var(--space-3); }
