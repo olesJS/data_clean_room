@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { fetchDatasets } from '../api/datasets'
 import { downloadAuditCsv, getAuditLogs, parseAuditTime, type AuditEvent } from '../api/audit'
 import { ApiError, NETWORK_ERROR } from '../api/client'
+import type { DatasetVersion } from '../api/types'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { PageHeader } from '../components/PageHeader'
 import { Table, type Column } from '../components/Table'
@@ -9,6 +11,8 @@ import { IconDownload } from '../components/icons'
 import '../styles/audit.css'
 
 const PAGE_SIZE = 50
+/** Перегляд самого журналу теж пишеться в аудит і засмічує загальний список. */
+const VIEW_ACTION = 'GET_AUDIT'
 
 function resultTone(result: string): 'published' | 'attention' | 'danger' {
   const r = result.toUpperCase()
@@ -56,7 +60,7 @@ const COLUMNS: Column<AuditEvent>[] = [
 ]
 
 export default function AuditPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const datasetParam = Number(params.get('dataset_id')) || undefined
 
   const [events, setEvents] = useState<AuditEvent[]>([])
@@ -69,11 +73,23 @@ export default function AuditPage() {
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [page, setPage] = useState(1)
+  const [showViews, setShowViews] = useState(false)
+  const [datasets, setDatasets] = useState<DatasetVersion[]>([])
+  const [datasetsFailed, setDatasetsFailed] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchDatasets()
+      .then((data) => { if (!cancelled) setDatasets(data) })
+      .catch(() => { if (!cancelled) setDatasetsFailed(true) })
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
     setLoading(true)
     setError(null)
+    setEvents([])
     getAuditLogs(datasetParam)
       .then((data) => { if (!cancelled) setEvents(data) })
       .catch((e: unknown) => {
@@ -84,14 +100,18 @@ export default function AuditPage() {
     return () => { cancelled = true }
   }, [datasetParam])
 
-  const actors = useMemo(() => [...new Set(events.map((e) => e.actor))].sort(), [events])
-  const actions = useMemo(() => [...new Set(events.map((e) => e.action))].sort(), [events])
-  const results = useMemo(() => [...new Set(events.map((e) => e.result))].sort(), [events])
+  const shown = useMemo(
+    () => (showViews ? events : events.filter((e) => e.action !== VIEW_ACTION)),
+    [events, showViews],
+  )
+  const actors = useMemo(() => [...new Set(shown.map((e) => e.actor))].sort(), [shown])
+  const actions = useMemo(() => [...new Set(shown.map((e) => e.action))].sort(), [shown])
+  const results = useMemo(() => [...new Set(shown.map((e) => e.result))].sort(), [shown])
 
   const filtered = useMemo(() => {
     const fromMs = from ? new Date(`${from}T00:00:00`).getTime() : null
     const toMs = to ? new Date(`${to}T23:59:59.999`).getTime() : null
-    return events.filter((e) => {
+    return shown.filter((e) => {
       if (actor && e.actor !== actor) return false
       if (action && e.action !== action) return false
       if (result && e.result !== result) return false
@@ -100,7 +120,7 @@ export default function AuditPage() {
       if (toMs !== null && ts > toMs) return false
       return true
     })
-  }, [events, actor, action, result, from, to])
+  }, [shown, actor, action, result, from, to])
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const current = Math.min(page, pages)
@@ -109,6 +129,15 @@ export default function AuditPage() {
 
   function reset() {
     setActor(''); setAction(''); setResult(''); setFrom(''); setTo(''); setPage(1)
+  }
+  function selectDataset(value: string) {
+    reset()
+    setParams(value ? { dataset_id: value } : {})
+  }
+  function toggleViews(checked: boolean) {
+    setShowViews(checked)
+    if (!checked && action === VIEW_ACTION) setAction('')
+    setPage(1)
   }
   const onChange = (set: (v: string) => void) => (v: string) => { set(v); setPage(1) }
 
@@ -120,6 +149,28 @@ export default function AuditPage() {
       />
 
       {error && <ErrorMessage title="Не вдалося завантажити журнал">{error}</ErrorMessage>}
+
+      <div className="audit-scope">
+        <label className="filter-select-label">
+          Набір даних
+          <select className="filter-select" value={datasetParam ?? ''} onChange={(e) => selectDataset(e.target.value)}>
+            <option value="">Увесь журнал</option>
+            {datasetParam && !datasets.some((d) => d.dataset_id === datasetParam) && (
+              <option value={datasetParam}>#{datasetParam}</option>
+            )}
+            {datasets.map((d) => (
+              <option key={d.dataset_id} value={d.dataset_id}>#{d.dataset_id} · {d.dataset_name || d.file_name}</option>
+            ))}
+          </select>
+        </label>
+        {datasetsFailed && <span className="cell-muted">Не вдалося завантажити список наборів</span>}
+        {!datasetParam && (
+          <label className="audit-views">
+            <input type="checkbox" checked={showViews} onChange={(e) => toggleViews(e.target.checked)} />
+            Показувати перегляди журналу ({VIEW_ACTION})
+          </label>
+        )}
+      </div>
 
       <section className="card card--table-section">
         <div className="table-toolbar audit-toolbar">
@@ -181,9 +232,9 @@ export default function AuditPage() {
 
         <div className="audit-footer">
           <span className="cell-muted">
-            {filtered.length === events.length
-              ? `Усього подій: ${events.length}`
-              : `Показано ${filtered.length} з ${events.length}`}
+            {filtered.length === shown.length
+              ? `Усього подій: ${shown.length}`
+              : `Показано ${filtered.length} з ${shown.length}`}
           </span>
           {pages > 1 && (
             <div className="audit-pager">
