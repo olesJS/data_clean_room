@@ -448,10 +448,11 @@ E2E_AUDIT_SEQUENCE = [
 def test_json_dataset_end_to_end_without_raw_pii(
     client, db_session, provider_token, consumer_token, steward_token
 ):
-    """TC-09.2 + TC-E2E.1: customers.json від завантаження до скачування.
+    """TC-09.2 + TC-05.3 + TC-E2E.1: customers.json від завантаження до скачування.
 
     Перевіряє: ім'я і MIME файлу, валідний JSON на 950 записів, відсутність
-    сирих email/телефонів/імен у файлі та в аудиті, порядок подій аудиту.
+    сирих email/телефонів/імен у файлі та в аудиті, маску телефону
+    ``+380*****63``, порядок подій аудиту.
     """
     provider = _auth(provider_token)
     consumer = _auth(consumer_token)
@@ -536,6 +537,12 @@ def test_json_dataset_end_to_end_without_raw_pii(
         if isinstance(r.get(col), str)
     }
     assert not raw_values & clean_values, "У завантаженому файлі є сирі PII"
+
+    # TC-05.3 (SCRUM-78): маска телефону зберігає "+" і код країни
+    first = raw_records[0]
+    assert first["phone"] == "+380919420963"
+    by_id = {str(r["customer_id"]): r for r in records}
+    assert by_id[str(first["customer_id"])]["phone"] == "+380*****63"
 
     # Аудит: порядок подій і відсутність сирих PII
     events = _audit_since(db_session, start, result="SUCCESS")
