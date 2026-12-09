@@ -388,7 +388,7 @@ export default function CatalogPage() {
                   <h4>Запит успішно надіслано!</h4>
                   <p>{requestSuccess}</p>
                   <p className="caption" style={{ marginTop: 'var(--space-2)' }}>
-                    Власник або Data Steward розгляне ваш запит. Після схвалення ви зможете завантажити очищений набір у розділі «Мої запити».
+                    Власник набору розгляне ваш запит. Після схвалення ви зможете завантажити очищений набір у розділі «Мої запити».
                   </p>
                 </div>
               ) : (
@@ -443,7 +443,7 @@ export default function CatalogPage() {
                   <div className="compliance-notice" style={{ marginTop: 'var(--space-4)' }}>
                     <IconAlert size={16} />
                     <div>
-                      <strong>Зверніть увагу:</strong> Запит буде перевірено Data Steward. Доступ надається лише за наявності чинної правової підстави для обраної мети.
+                      <strong>Зверніть увагу:</strong> Запит розгляне власник набору. Доступ надається лише за наявності чинної правової підстави для обраної мети.
                     </div>
                   </div>
 
