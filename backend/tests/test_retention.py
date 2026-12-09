@@ -1,6 +1,7 @@
 """UC-13: retention & expiration (contract-sprint-4-uc12-uc13.md, sections 2-5)."""
 
-from datetime import date, timedelta
+import uuid
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
@@ -19,6 +20,11 @@ from app.services import retention
 from app.services.retention import expire_dataset, run_retention
 
 STEWARD = "steward@example.com"
+
+
+def _utc_today():
+    """«Сьогодні» так само, як у run_retention: дата UTC (контракт, розділ 3)."""
+    return datetime.now(timezone.utc).date()
 
 
 def _create_dataset(db_session, tmp_path, *, retention_until=None, status="published"):
@@ -94,7 +100,7 @@ def _steward_post(client, token, dataset_id):
 
 def test_run_retention_expires_past_dataset(db_session, tmp_path):
     ds, (v_raw, raw_file), (v_clean, clean_file) = _create_dataset(
-        db_session, tmp_path, retention_until=date.today() - timedelta(days=1)
+        db_session, tmp_path, retention_until=_utc_today() - timedelta(days=1)
     )
     pending, approved, downloaded, rejected = _add_requests(
         db_session,
@@ -164,9 +170,36 @@ def test_run_retention_keeps_dataset_retained_until_today(db_session, tmp_path):
     assert raw_file.exists()
 
 
+def test_run_retention_keeps_dataset_retained_until_future(db_session, tmp_path):
+    """TC-13.3 (b): набір з терміном у майбутньому планувальник не чіпає."""
+    ds, (_, raw_file), (_, clean_file) = _create_dataset(
+        db_session, tmp_path, retention_until=date.today() + timedelta(days=1)
+    )
+    ds.name = f"retention-future-{uuid.uuid4().hex[:8]}.csv"
+    db_session.commit()
+
+    results = run_retention(db_session, today=date.today())
+
+    assert ds.id not in [r.dataset_id for r in results]
+    db_session.refresh(ds)
+    assert ds.status == "published"
+    assert ds.expired_at is None
+    assert raw_file.exists()
+    assert clean_file.exists()
+    assert not (
+        db_session.query(AuditLog)
+        .filter(
+            AuditLog.action.in_(["DELETE", "EXPIRE"]),
+            (AuditLog.object == f"dataset:{ds.id}")
+            | AuditLog.object.startswith(f"dataset:{ds.id}:"),
+        )
+        .count()
+    )
+
+
 def test_run_retention_is_idempotent(db_session, tmp_path):
     ds, _, _ = _create_dataset(
-        db_session, tmp_path, retention_until=date.today() - timedelta(days=1)
+        db_session, tmp_path, retention_until=_utc_today() - timedelta(days=1)
     )
     run_retention(db_session)
     second = run_retention(db_session)
@@ -208,7 +241,7 @@ def test_expire_file_delete_failure_ex1(db_session, tmp_path):
 
 
 def test_run_retention_continues_after_failure(db_session, tmp_path):
-    past = date.today() - timedelta(days=1)
+    past = _utc_today() - timedelta(days=1)
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     first, _, _ = _create_dataset(db_session, tmp_path / "a", retention_until=past)
