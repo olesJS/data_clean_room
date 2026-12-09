@@ -585,7 +585,7 @@ export default function DatasetCardPage() {
                 <>
                   <p style={{ margin: '0 0 var(--space-4)', fontSize: '14px', color: 'var(--color-neutral)' }}>
                     Ви надсилаєте запит на отримання очищеної версії набору{' '}
-                    <strong>«{card.name}»</strong> (клас: {card.data_class}). Власник або Data Steward розгляне ваш запит.
+                    <strong>«{card.name}»</strong> (клас: {card.data_class}). Власник набору розгляне ваш запит.
                   </p>
 
                   {requestError && (

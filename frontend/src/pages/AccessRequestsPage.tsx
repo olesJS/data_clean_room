@@ -642,7 +642,7 @@ export default function AccessRequestsPage() {
 
               <div className="form-group" style={{ marginTop: 'var(--space-4)' }}>
                 <label htmlFor="approve-comment" className="form-label">
-                  Коментар Data Steward (необовʼязково)
+                  Коментар власника набору (необовʼязково)
                 </label>
                 <input
                   id="approve-comment"
